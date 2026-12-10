@@ -26,5 +26,13 @@ const app = createApp({
 });
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: app.fetch, port });
+const serveur = serve({ fetch: app.fetch, port });
+serveur.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`Le port ${port} est déjà utilisé : une ancienne API tourne encore.`);
+    console.error(`Arrêtez-la (Ctrl+C dans son terminal, ou : taskkill //F //IM node.exe), ou lancez sur un autre port : PORT=8788 node dist/server/main.js`);
+    process.exit(1);
+  }
+  throw err;
+});
 console.log(`Lux Lectio API — http://localhost:${port}/  (zones : ${Object.keys(zones).join(", ") || "aucune"})`);
