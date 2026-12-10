@@ -91,12 +91,14 @@ describe("collecte : extraction", () => {
 describe("collecte : exploration", () => {
   it("vatican.va : suit les index (catégories, années), prend le français, se rabat sur le latin", async () => {
     const pages = {
-      [`${V}/fr.html`]: `<a href="/content/leo-xiv/fr/encyclicals.index.html">Encycliques</a><a href="/content/leo-xiv/fr/homilies.index.html">Homélies</a><a href="/content/leo-xiv/fr/events/year.dir.html">Agenda</a>`,
+      [`${V}/fr.html`]: `<a href="/content/leo-xiv/fr/encyclicals.index.html">Encycliques</a><a href="/content/leo-xiv/fr/homilies.index.html">Homélies</a><a href="/content/leo-xiv/fr/apost_exhortations.index.html">Exhortations</a><a href="/content/leo-xiv/fr/events/year.dir.html">Agenda</a>`,
       [`${V}/fr/encyclicals.index.html`]: `<a href="/content/leo-xiv/fr/encyclicals/documents/20260515-magnifica-humanitas.html">MH</a>`,
       [`${V}/fr/homilies.index.html`]: `<a href="/content/leo-xiv/fr/homilies/2026.index.html">2026</a>`,
       [`${V}/fr/homilies/2026.index.html`]: `<a href="/content/leo-xiv/fr/homilies/2026/documents/20260101-omelia-maria.html">Homélie</a>`,
       [`${V}/fr/encyclicals/documents/20260515-magnifica-humanitas.html`]: DOC,
       [`${V}/fr/homilies/2026/documents/20260101-omelia-maria.html`]: DOC.replace("MAGNIFICA HUMANITAS", "HOMÉLIE"),
+      [`${V}/fr/apost_exhortations.index.html`]: `<a href="/content/leo-xiv/fr/apost_exhortations/documents/20261001-post-synodale.html">E</a>`,
+      [`${V}/fr/apost_exhortations/documents/20261001-post-synodale.html`]: DOC.replace("LETTRE ENCYCLIQUE MAGNIFICA HUMANITAS", "EXHORTATION APOSTOLIQUE POST-SYNODALE CHRISTUS VIVIT"),
       [`${V}/la.html`]: `<a href="/content/leo-xiv/la/bulls.index.html">Bullae</a>`,
       [`${V}/la/bulls.index.html`]: `<a href="/content/leo-xiv/la/bulls/documents/20251224-bulla-iubilaei.html">Bulla</a>`,
       [`${V}/la/bulls/documents/20251224-bulla-iubilaei.html`]: DOC.replace("MAGNIFICA HUMANITAS", "BULLA"),
@@ -107,8 +109,9 @@ describe("collecte : exploration", () => {
     const http = new Http({ cache: join(dossier, "cache"), pause: 0 });
     const bilan = await collecterPapes(http, join(dossier, "contenus"), ["fr", "la"], new Set(["leon-xiv"]));
     expect(bilan["leon-xiv"]).toBe(3);
+    expect(fetch.mock.calls.some(([u]) => String(u).includes("homilies"))).toBe(false);
     const index = JSON.parse(readFileSync(join(dossier, "contenus/magistere/papes/leon-xiv/index.json"), "utf8"));
-    expect(index.documents.map((d: { genre: string; langue: string }) => `${d.genre}/${d.langue}`).sort()).toEqual(["Bulle/la", "Encyclique/fr", "Homélie/fr"]);
+    expect(index.documents.map((d: { genre: string; langue: string }) => `${d.genre}/${d.langue}`).sort()).toEqual(["Bulle/la", "Encyclique/fr", "Exhortation apostolique post-synodale/fr"]);
     expect(fetch.mock.calls.some(([u]) => String(u).includes("events"))).toBe(false);
     // Deuxième passage : tout vient du cache.
     const avant = fetch.mock.calls.length;

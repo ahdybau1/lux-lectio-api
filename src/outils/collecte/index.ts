@@ -8,6 +8,9 @@
  *   --seulement <liste>      papes-vatican,conciles,doctrine,papes,saints,prieres (défaut : tout)
  *   --langues fr,la,it,en    ordre de préférence des langues pour vatican.va
  *   --papes leon-xiv,…       ne traiter que ces papes (vatican.va)
+ *   --toutes-rubriques       documents des papes : aussi homélies, audiences, discours, messages
+ *                            (par défaut : encycliques, exhortations, constitutions, lettres apostoliques,
+ *                            motu proprio, bulles)
  *   --limite <n>             nombre maximal de saints (essai)
  *   --sans-images            ne pas télécharger les miniatures
  *   --sans-biographies       ne pas télécharger les biographies
@@ -84,7 +87,7 @@ export async function collecter() {
   journal(`Cache : ${cache}`);
   const bilan: Record<string, unknown> = { debut: new Date().toISOString() };
 
-  if (etapes.has("papes-vatican")) bilan.documentsPontificaux = await collecterPapes(http, sortie, langues, papes);
+  if (etapes.has("papes-vatican")) bilan.documentsPontificaux = await collecterPapes(http, sortie, langues, papes, drapeau("toutes-rubriques"));
   if (etapes.has("conciles")) {
     bilan.concilesVatican = await collecterConcilesVatican(http, sortie, langues);
     bilan.conciles = await collecterConciles(http, sortie, o);

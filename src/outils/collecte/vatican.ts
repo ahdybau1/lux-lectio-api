@@ -13,6 +13,7 @@
  * Copyright (c) 2026 Ahoufack Dylanne Baudouin. Tous droits réservés.
  */
 
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DocumentLu, Element } from "../importer-contenus.js";
 import { PAPES } from "../../donnees/papes.js";
@@ -53,6 +54,14 @@ export const GENRES_VATICAN: Record<string, string> = {
   speeches_: "Discours",
 };
 
+/**
+ * Rubriques retenues : les grands documents du magistère pontifical.
+ * « prayers » sert seulement à la page Prières ; « biography » à la fiche du pape.
+ * Homélies, audiences, Angélus, discours, messages, lettres ordinaires et voyages sont exclus
+ * (sauf avec --toutes-rubriques).
+ */
+export const RUBRIQUES_MAJEURES = new Set(["encyclicals", "apost_exhortations", "apost_constitutions", "apost_letters", "motu_proprio", "bulls", "prayers", "biography"]);
+
 export interface FicheDocument {
   id: string;
   titre: string;
@@ -89,7 +98,7 @@ function genreDepuis(chemin: string): string {
 }
 
 /** Parcourt les pages d'index d'un pape dans une langue ; renvoie les documents trouvés (chemin relatif → adresse). */
-async function inventaire(http: Http, dossier: string, langue: string): Promise<Map<string, string>> {
+async function inventaire(http: Http, dossier: string, langue: string, rubriques: Set<string> | null): Promise<Map<string, string>> {
   const racine = `${SITE}/content/${dossier}/${langue}`;
   const aVoir = [`${racine}.html`];
   const vus = new Set(aVoir);
@@ -103,6 +112,8 @@ async function inventaire(http: Http, dossier: string, langue: string): Promise<
         for (const l of liensDe(html, url)) {
           if (!l.startsWith(racine + "/")) continue;
           const rel = l.slice(racine.length + 1).replace(/\?.*$/, "");
+          const rubrique = rel.split(/[./]/)[0]!;
+          if (rubriques && !rubriques.has(rubrique)) continue;
           if (/\/documents\/[^/]+\.html$/.test(rel)) {
             documents.set(rel, l);
           } else if (/\.index(\.\d+)?\.html$/.test(rel) && !rel.startsWith("events") && !vus.has(l)) {
@@ -132,7 +143,8 @@ function versDocument(html: string, url: string, info: { id: string; genre: stri
   };
 }
 
-export async function collecterPapes(http: Http, sortie: string, langues: string[], seulement?: Set<string>) {
+export async function collecterPapes(http: Http, sortie: string, langues: string[], seulement?: Set<string>, toutesRubriques = false) {
+  const rubriques = toutesRubriques ? null : RUBRIQUES_MAJEURES;
   const bilan: Record<string, number> = {};
   for (const pape of PAPES) {
     if (!pape.dossierDocuments) continue;
@@ -140,32 +152,42 @@ export async function collecterPapes(http: Http, sortie: string, langues: string
     journal(`Vatican — ${pape.nom} : inventaire des rubriques`);
     const parChemin = new Map<string, { langue: string; url: string }>();
     for (const langue of langues) {
-      const docs = await inventaire(http, pape.dossierDocuments, langue);
+      const docs = await inventaire(http, pape.dossierDocuments, langue, rubriques);
       journal(`   ${langue} : ${docs.size} documents`);
       for (const [rel, url] of docs) if (!parChemin.has(rel)) parChemin.set(rel, { langue, url });
     }
     const fiches: FicheDocument[] = [];
+    const prieres: FicheDocument[] = [];
     let biographie: (DocumentLu & { url: string }) | null = null;
     const ids = new Set<string>();
     await enParallele([...parChemin], 4, async ([rel, { langue, url }]) => {
       const html = await http.texte(url);
       if (!html) return;
       const nom = rel.split("/").pop()!;
-      const genre = genreDepuis(rel);
+      let genre = genreDepuis(rel);
       let id = idDocument(nom);
       while (ids.has(id)) id += "-b";
       ids.add(id);
       const doc = versDocument(html, url, { id, genre, date: dateDepuisNom(nom), langue, auteur: pape.nom });
       if (doc.elements.length === 0) return;
+      if (genre === "Exhortation apostolique" && /post-?synodale/i.test(doc.titre + " " + doc.elements.slice(0, 6).map((e) => e.texte).join(" "))) {
+        genre = doc.genre = "Exhortation apostolique post-synodale";
+      }
       if (genre === "Biographie") {
         if (!biographie || langue === "fr") biographie = doc;
         return;
       }
       ecrireJson(join(sortie, "magistere", "papes", pape.id, `${id}.json`), doc);
-      fiches.push({ id, titre: doc.titre, genre, date: doc.date, langue, url });
+      (genre === "Prière" ? prieres : fiches).push({ id, titre: doc.titre, genre, date: doc.date, langue, url });
     });
     fiches.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.titre.localeCompare(b.titre));
-    ecrireJson(join(sortie, "magistere", "papes", pape.id, "index.json"), { pape: pape.id, nom: pape.nom, documents: fiches });
+    ecrireJson(join(sortie, "magistere", "papes", pape.id, "index.json"), { pape: pape.id, nom: pape.nom, documents: fiches, prieres });
+    // Fichiers d'une collecte précédente qui ne sont plus retenus (homélies, discours…) : supprimés.
+    const gardes = new Set([...fiches, ...prieres].map((f) => `${f.id}.json`).concat("index.json"));
+    const dossierPape = join(sortie, "magistere", "papes", pape.id);
+    let retires = 0;
+    for (const f of readdirSync(dossierPape)) if (f.endsWith(".json") && !gardes.has(f)) { rmSync(join(dossierPape, f)); retires++; }
+    if (retires) journal(`   ${retires} anciens fichiers retirés (rubriques non retenues)`);
     if (biographie) {
       const chemin = join(sortie, "papes", `${pape.id}.json`);
       const fiche = lireJsonSi<Record<string, unknown>>(chemin) ?? { id: pape.id };
@@ -298,8 +320,8 @@ export async function collecterPrieresVatican(http: Http, sortie: string): Promi
   }
   // Prières des papes (rubrique « prayers » collectée avec les documents).
   for (const pape of PAPES) {
-    const index = lireJsonSi<{ documents: FicheDocument[] }>(join(sortie, "magistere", "papes", pape.id, "index.json"));
-    for (const f of index?.documents ?? []) {
+    const index = lireJsonSi<{ documents: FicheDocument[]; prieres?: FicheDocument[] }>(join(sortie, "magistere", "papes", pape.id, "index.json"));
+    for (const f of [...(index?.prieres ?? []), ...(index?.documents ?? [])]) {
       if (f.genre !== "Prière") continue;
       const doc = lireJsonSi<DocumentLu>(join(sortie, "magistere", "papes", pape.id, `${f.id}.json`));
       if (!doc) continue;
