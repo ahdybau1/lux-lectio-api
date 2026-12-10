@@ -26,7 +26,7 @@ const ROUTES: { methode: string; chemin: string; resume: string; params?: [strin
     chemin: "/v1/jour/{date}",
     resume: "Le jour complet : célébration, couleur, temps, et pour la messe et chaque office la clé du texte par défaut et les autres textes possibles.",
     params: [
-      ["calendrier", "fr (défaut : universal)"],
+      ["calendrier", "cm (Cameroun), fr, be, ca, ch, lu, mc, aelf-romain, aelf-afrique, universal"],
       ["ressources", "messes,laudes,vepres… (défaut : toutes)"],
       ["textes", "1 pour joindre les textes (clé d'API requise)"],
     ],
@@ -154,7 +154,7 @@ export function pageDocumentation(): string {
       <div class="haut" id="haut"></div>
       <form id="formulaire">
         <input type="date" id="date" aria-label="Date">
-        <select id="calendrier" aria-label="Calendrier"><option value="fr">France</option><option value="universal">Romain</option></select>
+        <select id="calendrier" aria-label="Calendrier"><option value="cm">Cameroun</option><option value="fr">France</option><option value="aelf-romain">Romain (AELF)</option><option value="universal">Romain universel</option></select>
         <button type="submit">${icone(I.boussole)}Calculer le jour</button>
       </form>
       <div class="jour" id="resultat">
