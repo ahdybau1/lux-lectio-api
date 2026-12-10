@@ -59,6 +59,7 @@ export function estBruit(t: string): boolean {
   if (s.length <= 2) return true;
   if (/^\[?[A-Z]{2}( ?[-,] ?[A-Z]{2})+\]?$/.test(s.replace(/\n/g, " "))) return true; // barre de langues
   if (/^(AR|BE|DE|EN)\n- /.test(s)) return true;
+  if (/^\[(Multimédia|Multimedia|Video|Vidéo|Audio)\]$/i.test(s)) return true;
   if (/Génération du PDF|IntraText|^Aide$|^Index$|^Précédent|^Suivant|^Retour|^Copyright ©/i.test(s)) return true;
   if (/^_{3,}$|^-{3,}$|^\*+$/.test(s)) return true;
   return false;

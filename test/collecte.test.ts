@@ -17,6 +17,7 @@ const DOC = `<html><head><title>Lettre encyclique Magnifica Humanitas | Léon XI
 <p>1. La grandeur de l'homme<br>vient de Dieu qui l'a créé à son image et l'appelle à la communion.</p>
 <p>Ce paragraphe sans numéro continue la pensée du premier et reste un paragraphe à part entière.</p>
 <blockquote><p>2. « Dieu créa l'homme à son image » (Gn 1, 27).</p></blockquote>
+<p>[Multimédia]</p>
 <p>Copyright © Dicastero per la Comunicazione</p>
 </div></div></body></html>`;
 
@@ -39,7 +40,7 @@ describe("collecte : extraction", () => {
     expect(p.elements[2]).toMatchObject({ type: "paragraphe", numero: "1" });
     expect((p.elements[2] as { texte: string }).texte).toContain("vient de Dieu");
     expect(p.elements.some((e) => e.type === "paragraphe" && e.numero === "2")).toBe(true);
-    expect(JSON.stringify(p.elements)).not.toMatch(/Copyright|Accueil/);
+    expect(JSON.stringify(p.elements)).not.toMatch(/Copyright|Accueil|Multimédia/);
   });
 
   it("dates et identifiants des documents", () => {
@@ -117,7 +118,7 @@ describe("collecte : exploration", () => {
 
   it("saints : Wikidata, filtre des autres Églises, fête, image, biographie", async () => {
     const WD = "https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&ids=";
-    const suite = "&props=labels|descriptions|claims|sitelinks&languages=fr|la|en&sitefilter=frwiki|frwikisource|lawikisource";
+    const suite = "&props=labels|descriptions|claims|sitelinks&languages=fr|it|es|en|la|de|nl|pt|pl&sitefilter=frwiki|frwikisource|lawikisource";
     const day = (q: string) => ({ mainsnak: { datavalue: { value: { id: q } } } });
     const pages: Record<string, object | string> = {
       "https://query.wikidata.org/sparql": {

@@ -50,7 +50,7 @@ export async function entites(http: Http, ids: string[]): Promise<Map<string, En
   const lots: string[][] = [];
   for (let i = 0; i < ids.length; i += 50) lots.push(ids.slice(i, i + 50));
   await enParallele(lots, 2, async (lot, k) => {
-    const url = `${WD}?action=wbgetentities&format=json&ids=${lot.join("|")}&props=labels|descriptions|claims|sitelinks&languages=fr|la|en&sitefilter=frwiki|frwikisource|lawikisource`;
+    const url = `${WD}?action=wbgetentities&format=json&ids=${lot.join("|")}&props=labels|descriptions|claims|sitelinks&languages=fr|it|es|en|la|de|nl|pt|pl&sitefilter=frwiki|frwikisource|lawikisource`;
     const r = await http.json<{ entities: Record<string, Entite> }>(url);
     for (const [id, e] of Object.entries(r?.entities ?? {})) res.set(id, e);
     if (k % 40 === 0) journal(`   Wikidata : ${Math.min((k + 1) * 50, ids.length)} / ${ids.length}`);
@@ -58,7 +58,11 @@ export async function entites(http: Http, ids: string[]): Promise<Map<string, En
   return res;
 }
 
-export const libelle = (e: Entite | undefined) => e?.labels?.fr?.value ?? e?.labels?.la?.value ?? e?.labels?.en?.value ?? e?.id ?? "";
+/** Nom français, sinon dans une langue latine proche, sinon anglais. */
+export const libelle = (e: Entite | undefined) => {
+  for (const l of ["fr", "it", "es", "la", "en", "pt", "de", "nl", "pl"]) if (e?.labels?.[l]?.value) return e.labels[l]!.value;
+  return e?.id ?? "";
+};
 export const valeurs = (e: Entite, p: string) => (e.claims?.[p] ?? []).filter((c) => c.rank !== "deprecated");
 export const itemDe = (v: Valeur) => (v.mainsnak.datavalue?.value as { id?: string } | undefined)?.id;
 
