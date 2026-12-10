@@ -1,0 +1,178 @@
+/**
+ * API HTTP Lux Lectio (v1).
+ * Copyright (c) 2026 Ahoufack Dylanne Baudouin. Tous droits réservés.
+ */
+
+import { Hono } from "hono";
+import { liturgicalDay, liturgicalRange, yearCalendar, ENGINE_VERSION } from "../calendar.js";
+import { movableDates } from "../movable.js";
+import { CALENDARS, resolveCalendar } from "../calendars.js";
+import { fetchMassTexts, supportedLanguages, DEFAULT_SOURCES, type SourceSettings } from "../texts/registry.js";
+import { SourceError, type FetchLike, type MassTexts } from "../texts/types.js";
+import { clesDuJour, choisirCle } from "../cles.js";
+import { RESSOURCES, typeDeRessource, type Ressource } from "../outils/convertir-aelf.js";
+import type { DepotTextes } from "../textes/depot.js";
+import { pageDocumentation } from "./documentation.js";
+
+export interface AppConfig {
+  fetch: FetchLike;
+  sources?: SourceSettings;
+  /** Clés d'API autorisées à recevoir les textes de tiers (niveau B) : tes propres applis. */
+  ownerKeys?: string[];
+  /** Textes rangés par clé (sortie du convertisseur AELF). */
+  depot?: DepotTextes;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function createApp(config: AppConfig) {
+  const app = new Hono();
+  const sources = config.sources ?? DEFAULT_SOURCES;
+  const ownerKeys = new Set(config.ownerKeys ?? []);
+  const textCache = new Map<string, MassTexts>();
+
+  app.onError((err, c) => {
+    if (err instanceof SourceError) return c.json({ error: "source_unavailable", message: err.message }, 502);
+    return c.json({ error: "bad_request", message: err.message }, 400);
+  });
+
+  const calendarParam = (q: string | undefined) => {
+    const id = q ?? "universal";
+    resolveCalendar(id); // lève une erreur si inconnu
+    return id;
+  };
+
+  app.get("/v1/health", (c) => c.json({ status: "ok", engine: ENGINE_VERSION }));
+
+  app.get("/v1/calendars", (c) =>
+    c.json(Object.values(CALENDARS).map((cal) => ({ id: cal.id, options: cal.options, properCount: cal.proper.length }))),
+  );
+
+  app.get("/v1/calendar/day/:date", (c) => {
+    const date = c.req.param("date");
+    if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
+    c.header("Cache-Control", "public, max-age=86400");
+    return c.json(liturgicalDay(date, calendarParam(c.req.query("calendar"))));
+  });
+
+  app.get("/v1/calendar/range", (c) => {
+    const from = c.req.query("from");
+    const to = c.req.query("to");
+    if (!from || !to) return c.json({ error: "bad_request", message: "paramètres from et to obligatoires" }, 400);
+    c.header("Cache-Control", "public, max-age=86400");
+    return c.json(liturgicalRange(from, to, calendarParam(c.req.query("calendar"))));
+  });
+
+  app.get("/v1/calendar/year/:year", (c) => {
+    const year = Number(c.req.param("year"));
+    c.header("Cache-Control", "public, max-age=86400");
+    return c.json([...yearCalendar(year, calendarParam(c.req.query("calendar"))).values()]);
+  });
+
+  app.get("/v1/calendar/moveable/:year", (c) => {
+    const year = Number(c.req.param("year"));
+    const cal = resolveCalendar(calendarParam(c.req.query("calendar")));
+    c.header("Cache-Control", "public, max-age=86400");
+    return c.json(movableDates(year, cal.options));
+  });
+
+  app.get("/v1/languages", (c) => c.json(supportedLanguages(sources)));
+
+  app.get("/v1/mass/:date", async (c) => {
+    const date = c.req.param("date");
+    if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
+    const lang = c.req.query("lang") ?? "fr";
+    const calendar = calendarParam(c.req.query("calendar"));
+    const day = liturgicalDay(date, calendar);
+
+    const key = c.req.header("x-api-key");
+    const mayReadThirdParty = key !== undefined && ownerKeys.has(key);
+    if (!mayReadThirdParty) {
+      return c.json({ date, liturgicalDay: day, texts: null, textStatus: "license_required" });
+    }
+
+    const zone = c.req.query("zone");
+    const cacheKey = `${date}|${lang}|${zone ?? ""}`;
+    let texts = textCache.get(cacheKey);
+    if (!texts) {
+      texts = await fetchMassTexts(date, lang, config.fetch, sources, zone);
+      textCache.set(cacheKey, texts);
+    }
+    return c.json({ date, liturgicalDay: day, texts, textStatus: "ok" });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Jour complet : célébration, texte par défaut et autres textes possibles, messe et offices.
+
+  const proprietaire = (cle: string | undefined) => cle !== undefined && ownerKeys.has(cle);
+
+  app.get("/v1/jour/:date", (c) => {
+    const date = c.req.param("date");
+    if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
+    const calendrier = calendarParam(c.req.query("calendrier") ?? c.req.query("calendar"));
+    const jour = liturgicalDay(date, calendrier);
+    const depot = config.depot;
+    const avecTextes = c.req.query("textes") === "1";
+    const autorise = proprietaire(c.req.header("x-api-key"));
+    const demandees = (c.req.query("ressources")?.split(",") ?? [...RESSOURCES]).filter((r): r is Ressource =>
+      (RESSOURCES as readonly string[]).includes(r),
+    );
+
+    const ressources: Record<string, unknown> = {};
+    for (const r of demandees) {
+      const type = typeDeRessource(r);
+      const cles = clesDuJour(jour, type);
+      const dispo = (k: string) => depot?.a(r, k) ?? false;
+      const cle = choisirCle(cles, dispo);
+      const autres = cles.autres.map((a) => ({
+        celebration: a.celebration,
+        nom: a.nom,
+        cle: choisirCle({ principale: a.cle, temporal: cles.temporal }, dispo),
+      }));
+      const entree: Record<string, unknown> = { cle, cleCalculee: cles.principale, disponible: cle !== null, autres };
+      if (avecTextes && autorise && cle && depot) entree.texte = depot.lire(r, cle)?.contenu ?? null;
+      ressources[r] = entree;
+    }
+
+    let statutTextes: string;
+    if (!depot) statutTextes = "depot_absent";
+    else if (!avecTextes) statutTextes = "cles_seulement";
+    else statutTextes = autorise ? "ok" : "licence_requise";
+
+    c.header("Cache-Control", autorise ? "private, max-age=3600" : "public, max-age=3600");
+    return c.json({
+      date,
+      calendrier,
+      jour: {
+        nom: jour.celebration.name,
+        celebration: jour.celebration.id,
+        rang: jour.celebration.rank,
+        couleurs: jour.celebration.colors,
+        temps: jour.season,
+        semaine: jour.week,
+        anneeDominicale: jour.sundayCycle,
+        anneeFeriale: jour.weekdayCycle,
+        semainePsautier: jour.psalterWeek,
+        reporteDu: jour.transferredFrom ?? null,
+        options: jour.options.map((o) => ({ celebration: o.id, nom: o.name, rang: o.rank, couleurs: o.colors })),
+      },
+      ressources,
+      statutTextes,
+      mention: statutTextes === "ok" ? "Textes liturgiques © AELF, Paris. Reproduits avec autorisation." : undefined,
+      moteur: ENGINE_VERSION,
+    });
+  });
+
+  app.get("/v1/textes/:ressource/:cle", (c) => {
+    const ressource = c.req.param("ressource") as Ressource;
+    if (!(RESSOURCES as readonly string[]).includes(ressource)) return c.json({ error: "bad_request", message: "ressource inconnue" }, 400);
+    if (!proprietaire(c.req.header("x-api-key"))) return c.json({ error: "licence_requise", message: "clé d'API requise" }, 401);
+    const texte = config.depot?.lire(ressource, c.req.param("cle")) ?? null;
+    if (!texte) return c.json({ error: "introuvable", message: "aucun texte sous cette clé" }, 404);
+    return c.json(texte);
+  });
+
+  app.get("/", (c) => c.html(pageDocumentation()));
+
+  return app;
+}

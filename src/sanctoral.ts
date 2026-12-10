@@ -1,0 +1,296 @@
+/**
+ * Calendrier romain général — célébrations à date fixe.
+ *
+ * Source : Calendarium Romanum Generale et ajouts postérieurs (Marie-Madeleine fête en 2016,
+ * Paul VI 2019, Notre-Dame de Lorette 2019, Grégoire de Narek et Jean d'Avila 2021,
+ * Marthe, Marie et Lazare 2021, etc.).
+ * À vérifier ligne par ligne contre l'édition en vigueur avant mise en production.
+ *
+ * Préséance : solennités 3, fêtes du Seigneur 5, fêtes 7, mémoires obligatoires 10, facultatives 12.
+ */
+
+import type { Celebration, Color } from "./types.js";
+
+type Code = "S" | "FL" | "F" | "M" | "O";
+
+/** [mois, jour, identifiant, nom français, code, couleur] */
+type Row = [number, number, string, string, Code, Color];
+
+const W: Color = "white";
+const R: Color = "red";
+
+const ROWS: Row[] = [
+  // Janvier
+  [1, 1, "mary_mother_of_god", "Sainte Marie, Mère de Dieu", "S", W],
+  [1, 2, "basil_and_gregory", "Saints Basile le Grand et Grégoire de Nazianze", "M", W],
+  [1, 3, "holy_name_of_jesus", "Le Saint Nom de Jésus", "O", W],
+  [1, 7, "raymond_of_penyafort", "Saint Raymond de Peñafort", "O", W],
+  [1, 13, "hilary", "Saint Hilaire", "O", W],
+  [1, 17, "anthony_abbot", "Saint Antoine, abbé", "M", W],
+  [1, 20, "fabian", "Saint Fabien", "O", R],
+  [1, 20, "sebastian", "Saint Sébastien", "O", R],
+  [1, 21, "agnes", "Sainte Agnès", "M", R],
+  [1, 22, "vincent_deacon", "Saint Vincent, diacre", "O", R],
+  [1, 24, "francis_de_sales", "Saint François de Sales", "M", W],
+  [1, 25, "conversion_of_paul", "Conversion de saint Paul", "F", W],
+  [1, 26, "timothy_and_titus", "Saints Timothée et Tite", "M", W],
+  [1, 27, "angela_merici", "Sainte Angèle Merici", "O", W],
+  [1, 28, "thomas_aquinas", "Saint Thomas d'Aquin", "M", W],
+  [1, 31, "john_bosco", "Saint Jean Bosco", "M", W],
+  // Février
+  [2, 2, "presentation_of_the_lord", "Présentation du Seigneur au Temple", "FL", W],
+  [2, 3, "blaise", "Saint Blaise", "O", R],
+  [2, 3, "ansgar", "Saint Anschaire", "O", W],
+  [2, 5, "agatha", "Sainte Agathe", "M", R],
+  [2, 6, "paul_miki", "Saint Paul Miki et ses compagnons", "M", R],
+  [2, 8, "jerome_emiliani", "Saint Jérôme Émilien", "O", W],
+  [2, 8, "josephine_bakhita", "Sainte Joséphine Bakhita", "O", W],
+  [2, 10, "scholastica", "Sainte Scholastique", "M", W],
+  [2, 11, "our_lady_of_lourdes", "Notre-Dame de Lourdes", "O", W],
+  [2, 14, "cyril_and_methodius", "Saints Cyrille et Méthode", "M", W],
+  [2, 17, "seven_founders_servites", "Les sept saints fondateurs des Servites", "O", W],
+  [2, 21, "peter_damian", "Saint Pierre Damien", "O", W],
+  [2, 22, "chair_of_peter", "Chaire de saint Pierre", "F", W],
+  [2, 23, "polycarp", "Saint Polycarpe", "M", R],
+  [2, 27, "gregory_of_narek", "Saint Grégoire de Narek", "O", W],
+  // Mars
+  [3, 4, "casimir", "Saint Casimir", "O", W],
+  [3, 7, "perpetua_and_felicity", "Saintes Perpétue et Félicité", "M", R],
+  [3, 8, "john_of_god", "Saint Jean de Dieu", "O", W],
+  [3, 9, "frances_of_rome", "Sainte Françoise Romaine", "O", W],
+  [3, 17, "patrick", "Saint Patrick", "O", W],
+  [3, 18, "cyril_of_jerusalem", "Saint Cyrille de Jérusalem", "O", W],
+  [3, 19, "joseph", "Saint Joseph, époux de la Vierge Marie", "S", W],
+  [3, 23, "turibius", "Saint Turibio de Mogrovejo", "O", W],
+  [3, 25, "annunciation", "Annonciation du Seigneur", "S", W],
+  // Avril
+  [4, 2, "francis_of_paola", "Saint François de Paule", "O", W],
+  [4, 4, "isidore", "Saint Isidore", "O", W],
+  [4, 5, "vincent_ferrer", "Saint Vincent Ferrier", "O", W],
+  [4, 7, "john_baptist_de_la_salle", "Saint Jean-Baptiste de La Salle", "M", W],
+  [4, 11, "stanislaus", "Saint Stanislas", "M", R],
+  [4, 13, "martin_i", "Saint Martin Ier", "O", R],
+  [4, 21, "anselm", "Saint Anselme", "O", W],
+  [4, 23, "george", "Saint Georges", "O", R],
+  [4, 23, "adalbert", "Saint Adalbert", "O", R],
+  [4, 24, "fidelis_of_sigmaringen", "Saint Fidèle de Sigmaringen", "O", R],
+  [4, 25, "mark", "Saint Marc, évangéliste", "F", R],
+  [4, 28, "peter_chanel", "Saint Pierre Chanel", "O", R],
+  [4, 28, "louis_grignion_de_montfort", "Saint Louis-Marie Grignion de Montfort", "O", W],
+  [4, 29, "catherine_of_siena", "Sainte Catherine de Sienne", "M", W],
+  [4, 30, "pius_v", "Saint Pie V", "O", W],
+  // Mai
+  [5, 1, "joseph_the_worker", "Saint Joseph, travailleur", "O", W],
+  [5, 2, "athanasius", "Saint Athanase", "M", W],
+  [5, 3, "philip_and_james", "Saints Philippe et Jacques, apôtres", "F", R],
+  [5, 10, "john_of_avila", "Saint Jean d'Avila", "O", W],
+  [5, 12, "nereus_and_achilleus", "Saints Nérée et Achille", "O", R],
+  [5, 12, "pancras", "Saint Pancrace", "O", R],
+  [5, 13, "our_lady_of_fatima", "Notre-Dame de Fatima", "O", W],
+  [5, 14, "matthias", "Saint Matthias, apôtre", "F", R],
+  [5, 18, "john_i", "Saint Jean Ier", "O", R],
+  [5, 20, "bernardine_of_siena", "Saint Bernardin de Sienne", "O", W],
+  [5, 21, "christopher_magallanes", "Saint Christophe Magallanes et ses compagnons", "O", R],
+  [5, 22, "rita_of_cascia", "Sainte Rita de Cascia", "O", W],
+  [5, 25, "bede", "Saint Bède le Vénérable", "O", W],
+  [5, 25, "gregory_vii", "Saint Grégoire VII", "O", W],
+  [5, 25, "mary_magdalene_de_pazzi", "Sainte Marie-Madeleine de Pazzi", "O", W],
+  [5, 26, "philip_neri", "Saint Philippe Néri", "M", W],
+  [5, 27, "augustine_of_canterbury", "Saint Augustin de Cantorbéry", "O", W],
+  [5, 29, "paul_vi", "Saint Paul VI", "O", W],
+  [5, 31, "visitation", "Visitation de la Vierge Marie", "F", W],
+  // Juin
+  [6, 1, "justin", "Saint Justin", "M", R],
+  [6, 2, "marcellinus_and_peter", "Saints Marcellin et Pierre", "O", R],
+  [6, 3, "charles_lwanga", "Saint Charles Lwanga et ses compagnons", "M", R],
+  [6, 5, "boniface", "Saint Boniface", "M", R],
+  [6, 6, "norbert", "Saint Norbert", "O", W],
+  [6, 9, "ephrem", "Saint Éphrem", "O", W],
+  [6, 11, "barnabas", "Saint Barnabé, apôtre", "M", R],
+  [6, 13, "anthony_of_padua", "Saint Antoine de Padoue", "M", W],
+  [6, 19, "romuald", "Saint Romuald", "O", W],
+  [6, 21, "aloysius_gonzaga", "Saint Louis de Gonzague", "M", W],
+  [6, 22, "paulinus_of_nola", "Saint Paulin de Nole", "O", W],
+  [6, 22, "john_fisher_and_thomas_more", "Saints Jean Fisher et Thomas More", "O", R],
+  [6, 24, "nativity_of_john_the_baptist", "Nativité de saint Jean-Baptiste", "S", W],
+  [6, 27, "cyril_of_alexandria", "Saint Cyrille d'Alexandrie", "O", W],
+  [6, 28, "irenaeus", "Saint Irénée", "M", R],
+  [6, 29, "peter_and_paul", "Saint Pierre et saint Paul, apôtres", "S", R],
+  [6, 30, "first_martyrs_of_rome", "Premiers martyrs de l'Église de Rome", "O", R],
+  // Juillet
+  [7, 3, "thomas_apostle", "Saint Thomas, apôtre", "F", R],
+  [7, 4, "elizabeth_of_portugal", "Sainte Élisabeth de Portugal", "O", W],
+  [7, 5, "anthony_zaccaria", "Saint Antoine-Marie Zaccaria", "O", W],
+  [7, 6, "maria_goretti", "Sainte Maria Goretti", "O", R],
+  [7, 9, "augustine_zhao_rong", "Saint Augustin Zhao Rong et ses compagnons", "O", R],
+  [7, 11, "benedict", "Saint Benoît", "M", W],
+  [7, 13, "henry", "Saint Henri", "O", W],
+  [7, 14, "camillus_de_lellis", "Saint Camille de Lellis", "O", W],
+  [7, 15, "bonaventure", "Saint Bonaventure", "M", W],
+  [7, 16, "our_lady_of_mount_carmel", "Notre-Dame du Mont-Carmel", "O", W],
+  [7, 20, "apollinaris", "Saint Apollinaire", "O", R],
+  [7, 21, "lawrence_of_brindisi", "Saint Laurent de Brindisi", "O", W],
+  [7, 22, "mary_magdalene", "Sainte Marie-Madeleine", "F", W],
+  [7, 23, "bridget", "Sainte Brigitte", "O", W],
+  [7, 24, "sharbel_makhluf", "Saint Charbel Makhlouf", "O", W],
+  [7, 25, "james_apostle", "Saint Jacques, apôtre", "F", R],
+  [7, 26, "joachim_and_anne", "Saint Joachim et sainte Anne", "M", W],
+  [7, 29, "martha_mary_lazarus", "Sainte Marthe, sainte Marie et saint Lazare", "M", W],
+  [7, 30, "peter_chrysologus", "Saint Pierre Chrysologue", "O", W],
+  [7, 31, "ignatius_of_loyola", "Saint Ignace de Loyola", "M", W],
+  // Août
+  [8, 1, "alphonsus_liguori", "Saint Alphonse-Marie de Liguori", "M", W],
+  [8, 2, "eusebius_of_vercelli", "Saint Eusèbe de Verceil", "O", W],
+  [8, 2, "peter_julian_eymard", "Saint Pierre-Julien Eymard", "O", W],
+  [8, 4, "john_vianney", "Saint Jean-Marie Vianney", "M", W],
+  [8, 5, "dedication_st_mary_major", "Dédicace de la basilique Sainte-Marie-Majeure", "O", W],
+  [8, 6, "transfiguration", "Transfiguration du Seigneur", "FL", W],
+  [8, 7, "sixtus_ii", "Saint Sixte II et ses compagnons", "O", R],
+  [8, 7, "cajetan", "Saint Gaétan", "O", W],
+  [8, 8, "dominic", "Saint Dominique", "M", W],
+  [8, 9, "teresa_benedicta", "Sainte Thérèse-Bénédicte de la Croix", "O", R],
+  [8, 10, "lawrence", "Saint Laurent, diacre", "F", R],
+  [8, 11, "clare", "Sainte Claire", "M", W],
+  [8, 12, "jane_frances_de_chantal", "Sainte Jeanne-Françoise de Chantal", "O", W],
+  [8, 13, "pontian_and_hippolytus", "Saints Pontien et Hippolyte", "O", R],
+  [8, 14, "maximilian_kolbe", "Saint Maximilien Kolbe", "M", R],
+  [8, 15, "assumption", "Assomption de la Vierge Marie", "S", W],
+  [8, 16, "stephen_of_hungary", "Saint Étienne de Hongrie", "O", W],
+  [8, 19, "john_eudes", "Saint Jean Eudes", "O", W],
+  [8, 20, "bernard", "Saint Bernard", "M", W],
+  [8, 21, "pius_x", "Saint Pie X", "M", W],
+  [8, 22, "queenship_of_mary", "La Vierge Marie Reine", "M", W],
+  [8, 23, "rose_of_lima", "Sainte Rose de Lima", "O", W],
+  [8, 24, "bartholomew", "Saint Barthélemy, apôtre", "F", R],
+  [8, 25, "louis_ix", "Saint Louis", "O", W],
+  [8, 25, "joseph_calasanz", "Saint Joseph de Calasanz", "O", W],
+  [8, 27, "monica", "Sainte Monique", "M", W],
+  [8, 28, "augustine", "Saint Augustin", "M", W],
+  [8, 29, "passion_of_john_the_baptist", "Martyre de saint Jean-Baptiste", "M", R],
+  // Septembre
+  [9, 3, "gregory_the_great", "Saint Grégoire le Grand", "M", W],
+  [9, 8, "nativity_of_mary", "Nativité de la Vierge Marie", "F", W],
+  [9, 9, "peter_claver", "Saint Pierre Claver", "O", W],
+  [9, 12, "holy_name_of_mary", "Le Saint Nom de Marie", "O", W],
+  [9, 13, "john_chrysostom", "Saint Jean Chrysostome", "M", W],
+  [9, 14, "exaltation_of_the_cross", "La Croix glorieuse", "FL", R],
+  [9, 15, "our_lady_of_sorrows", "Notre-Dame des Douleurs", "M", W],
+  [9, 16, "cornelius_and_cyprian", "Saints Corneille et Cyprien", "M", R],
+  [9, 17, "robert_bellarmine", "Saint Robert Bellarmin", "O", W],
+  [9, 17, "hildegard", "Sainte Hildegarde de Bingen", "O", W],
+  [9, 19, "januarius", "Saint Janvier", "O", R],
+  [9, 20, "andrew_kim_and_paul_chong", "Saints André Kim Taegon, Paul Chong Hasang et leurs compagnons", "M", R],
+  [9, 21, "matthew", "Saint Matthieu, apôtre et évangéliste", "F", R],
+  [9, 23, "pio_of_pietrelcina", "Saint Pio de Pietrelcina", "M", W],
+  [9, 26, "cosmas_and_damian", "Saints Côme et Damien", "O", R],
+  [9, 27, "vincent_de_paul", "Saint Vincent de Paul", "M", W],
+  [9, 28, "wenceslaus", "Saint Venceslas", "O", R],
+  [9, 28, "lawrence_ruiz", "Saint Laurent Ruiz et ses compagnons", "O", R],
+  [9, 29, "archangels", "Saints Michel, Gabriel et Raphaël, archanges", "F", W],
+  [9, 30, "jerome", "Saint Jérôme", "M", W],
+  // Octobre
+  [10, 1, "therese_of_lisieux", "Sainte Thérèse de l'Enfant-Jésus", "M", W],
+  [10, 2, "guardian_angels", "Les saints Anges gardiens", "M", W],
+  [10, 4, "francis_of_assisi", "Saint François d'Assise", "M", W],
+  [10, 5, "faustina_kowalska", "Sainte Faustine Kowalska", "O", W],
+  [10, 6, "bruno", "Saint Bruno", "O", W],
+  [10, 7, "our_lady_of_the_rosary", "Notre-Dame du Rosaire", "M", W],
+  [10, 9, "denis", "Saint Denis et ses compagnons", "O", R],
+  [10, 9, "john_leonardi", "Saint Jean Léonardi", "O", W],
+  [10, 11, "john_xxiii", "Saint Jean XXIII", "O", W],
+  [10, 14, "callistus_i", "Saint Calliste Ier", "O", R],
+  [10, 15, "teresa_of_avila", "Sainte Thérèse d'Avila", "M", W],
+  [10, 16, "hedwig", "Sainte Edwige", "O", W],
+  [10, 16, "margaret_mary_alacoque", "Sainte Marguerite-Marie Alacoque", "O", W],
+  [10, 17, "ignatius_of_antioch", "Saint Ignace d'Antioche", "M", R],
+  [10, 18, "luke", "Saint Luc, évangéliste", "F", R],
+  [10, 19, "john_de_brebeuf_and_isaac_jogues", "Saints Jean de Brébeuf, Isaac Jogues et leurs compagnons", "O", R],
+  [10, 19, "paul_of_the_cross", "Saint Paul de la Croix", "O", W],
+  [10, 22, "john_paul_ii", "Saint Jean-Paul II", "O", W],
+  [10, 23, "john_of_capistrano", "Saint Jean de Capistran", "O", W],
+  [10, 24, "anthony_mary_claret", "Saint Antoine-Marie Claret", "O", W],
+  [10, 28, "simon_and_jude", "Saint Simon et saint Jude, apôtres", "F", R],
+  // Novembre
+  [11, 1, "all_saints", "Tous les Saints", "S", W],
+  [11, 3, "martin_de_porres", "Saint Martin de Porrès", "O", W],
+  [11, 4, "charles_borromeo", "Saint Charles Borromée", "M", W],
+  [11, 9, "dedication_of_the_lateran", "Dédicace de la basilique du Latran", "FL", W],
+  [11, 10, "leo_the_great", "Saint Léon le Grand", "M", W],
+  [11, 11, "martin_of_tours", "Saint Martin de Tours", "M", W],
+  [11, 12, "josaphat", "Saint Josaphat", "M", R],
+  [11, 15, "albert_the_great", "Saint Albert le Grand", "O", W],
+  [11, 16, "margaret_of_scotland", "Sainte Marguerite d'Écosse", "O", W],
+  [11, 16, "gertrude", "Sainte Gertrude", "O", W],
+  [11, 17, "elizabeth_of_hungary", "Sainte Élisabeth de Hongrie", "M", W],
+  [11, 18, "dedication_of_peter_and_paul_basilicas", "Dédicace des basiliques de saint Pierre et de saint Paul", "O", W],
+  [11, 21, "presentation_of_mary", "Présentation de la Vierge Marie", "M", W],
+  [11, 22, "cecilia", "Sainte Cécile", "M", R],
+  [11, 23, "clement_i", "Saint Clément Ier", "O", R],
+  [11, 23, "columban", "Saint Colomban", "O", W],
+  [11, 24, "andrew_dung_lac", "Saint André Dung-Lac et ses compagnons", "M", R],
+  [11, 25, "catherine_of_alexandria", "Sainte Catherine d'Alexandrie", "O", R],
+  [11, 30, "andrew_apostle", "Saint André, apôtre", "F", R],
+  // Décembre
+  [12, 3, "francis_xavier", "Saint François Xavier", "M", W],
+  [12, 4, "john_damascene", "Saint Jean de Damas", "O", W],
+  [12, 6, "nicholas", "Saint Nicolas", "O", W],
+  [12, 7, "ambrose", "Saint Ambroise", "M", W],
+  [12, 8, "immaculate_conception", "Immaculée Conception de la Vierge Marie", "S", W],
+  [12, 9, "juan_diego", "Saint Juan Diego Cuauhtlatoatzin", "O", W],
+  [12, 10, "our_lady_of_loreto", "Notre-Dame de Lorette", "O", W],
+  [12, 11, "damasus_i", "Saint Damase Ier", "O", W],
+  [12, 12, "our_lady_of_guadalupe", "Notre-Dame de Guadalupe", "O", W],
+  [12, 13, "lucy", "Sainte Lucie", "M", R],
+  [12, 14, "john_of_the_cross", "Saint Jean de la Croix", "M", W],
+  [12, 21, "peter_canisius", "Saint Pierre Canisius", "O", W],
+  [12, 23, "john_of_kanty", "Saint Jean de Kenty", "O", W],
+  [12, 26, "stephen", "Saint Étienne, premier martyr", "F", R],
+  [12, 27, "john_apostle", "Saint Jean, apôtre et évangéliste", "F", W],
+  [12, 28, "holy_innocents", "Les saints Innocents", "F", R],
+  [12, 29, "thomas_becket", "Saint Thomas Becket", "O", R],
+  [12, 31, "sylvester_i", "Saint Sylvestre Ier", "O", W],
+];
+
+const CODE: Record<Code, Pick<Celebration, "rank" | "precedence">> = {
+  S: { rank: "solemnity", precedence: 3 },
+  FL: { rank: "feast", precedence: 5 },
+  F: { rank: "feast", precedence: 7 },
+  M: { rank: "obligatory_memorial", precedence: 10 },
+  O: { rank: "optional_memorial", precedence: 12 },
+};
+
+export interface FixedEntry {
+  month: number;
+  day: number;
+  celebration: Celebration;
+}
+
+export const GENERAL_ROMAN_CALENDAR: FixedEntry[] = [
+  ...ROWS.map(([month, day, id, name, code, color]) => ({
+    month,
+    day,
+    celebration: { id, name, ...CODE[code], colors: [color], source: "general_roman" } as Celebration,
+  })),
+  // Commémoration de tous les fidèles défunts : même degré que les solennités.
+  {
+    month: 11,
+    day: 2,
+    celebration: {
+      id: "all_souls",
+      name: "Commémoration de tous les fidèles défunts",
+      rank: "solemnity",
+      precedence: 3,
+      colors: ["violet", "black"],
+      source: "general_roman",
+    },
+  },
+];
+
+/** Change le rang d'une célébration du calendrier général (calendriers propres). */
+export function override(id: string, code: Code): FixedEntry {
+  const base = GENERAL_ROMAN_CALENDAR.find((e) => e.celebration.id === id);
+  if (!base) throw new Error(`Célébration inconnue : ${id}`);
+  // Une fête propre (patron) a le degré 8 dans la table de préséance.
+  const ranks = code === "F" ? { rank: "feast" as const, precedence: 8 } : CODE[code];
+  return { ...base, celebration: { ...base.celebration, ...ranks, source: "proper" } };
+}

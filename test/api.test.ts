@@ -1,0 +1,133 @@
+import { describe, it, expect, vi } from "vitest";
+import { createApp } from "../src/server/app.js";
+import type { FetchLike } from "../src/texts/types.js";
+
+const aelfSample = {
+  informations: { date: "2026-11-22" },
+  messes: [
+    {
+      nom: "Messe du jour",
+      lectures: [
+        { type: "lecture_1", titre: "Lecture du livre du prophète Ézékiel", ref: "Ez 34, 11-12.15-17", contenu: "<p>Ainsi parle le Seigneur Dieu…</p>" },
+        { type: "psaume", ref: "22", refrain_psalmique: "Le Seigneur est mon berger", contenu: "<p>…</p>" },
+        { type: "lecture_2", ref: "1 Co 15, 20-26.28", contenu: "<p>…</p>" },
+        { type: "evangile", ref: "Mt 25, 31-46", contenu: "<p>…</p>" },
+      ],
+    },
+  ],
+};
+
+function mockFetch(handler: (url: string) => { status?: number; json?: unknown; text?: string }): FetchLike {
+  return vi.fn(async (url: string) => {
+    const r = handler(url);
+    const status = r.status ?? 200;
+    return { ok: status < 400, status, json: async () => r.json, text: async () => r.text ?? "" };
+  });
+}
+
+describe("API v1", () => {
+  const fetchImpl = mockFetch((url) => (url.includes("api.aelf.org") ? { json: aelfSample } : { text: "" }));
+  const app = createApp({ fetch: fetchImpl, ownerKeys: ["cle-proprietaire"] });
+
+  it("santé", async () => {
+    const res = await app.request("/v1/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "ok" });
+  });
+
+  it("jour liturgique", async () => {
+    const res = await app.request("/v1/calendar/day/2026-11-22?calendar=fr");
+    const body = await res.json();
+    expect(body.celebration.id).toBe("christ_the_king");
+    expect(body.sundayCycle).toBe("A");
+    expect(res.headers.get("cache-control")).toContain("max-age");
+  });
+
+  it("dates mobiles et année complète", async () => {
+    expect((await (await app.request("/v1/calendar/moveable/2027?calendar=it")).json()).easter).toBe("2027-03-28");
+    expect(await (await app.request("/v1/calendar/year/2026")).json()).toHaveLength(365);
+  });
+
+  it("erreurs propres", async () => {
+    expect((await app.request("/v1/calendar/day/22-11-2026")).status).toBe(400);
+    expect((await app.request("/v1/calendar/day/2026-11-22?calendar=xx")).status).toBe(400);
+  });
+
+  it("messe sans clé : calendrier seul, pas de texte de tiers", async () => {
+    const body = await (await app.request("/v1/mass/2026-11-22")).json();
+    expect(body.texts).toBeNull();
+    expect(body.textStatus).toBe("license_required");
+    expect(body.liturgicalDay.celebration.id).toBe("christ_the_king");
+  });
+
+  it("messe avec clé propriétaire : textes AELF + mention", async () => {
+    const res = await app.request("/v1/mass/2026-11-22?lang=fr&calendar=fr", { headers: { "x-api-key": "cle-proprietaire" } });
+    const body = await res.json();
+    expect(body.texts.source).toBe("aelf");
+    expect(body.texts.license.attribution).toContain("AELF");
+    expect(body.texts.masses[0].readings.map((r: { type: string }) => r.type)).toEqual(["first_reading", "psalm", "second_reading", "gospel"]);
+    expect(body.texts.masses[0].readings[3].reference).toBe("Mt 25, 31-46");
+  });
+
+  it("autre langue : Evangelizo", async () => {
+    const f = mockFetch((url) => ({ text: url.includes("type=reading_lt") ? "Titre" : url.includes("content=SR") ? "" : "<p>texte</p>" }));
+    const a = createApp({ fetch: f, ownerKeys: ["k"] });
+    const body = await (await a.request("/v1/mass/2026-11-23?lang=it", { headers: { "x-api-key": "k" } })).json();
+    expect(body.texts.source).toBe("evangelizo");
+    expect(body.texts.masses[0].readings.map((r: { type: string }) => r.type)).toEqual(["first_reading", "psalm", "gospel"]);
+  });
+
+  it("source coupée : erreur explicite", async () => {
+    const a = createApp({ fetch: fetchImpl, ownerKeys: ["k"], sources: { enabled: { aelf: false, evangelizo: false }, aelfZone: "france" } });
+    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
+    expect(res.status).toBe(502);
+  });
+
+  it("source en panne : erreur 502", async () => {
+    const a = createApp({ fetch: mockFetch(() => ({ status: 503 })), ownerKeys: ["k"] });
+    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
+    expect(res.status).toBe(502);
+  });
+});
+
+describe("Source injoignable", () => {
+  it("renvoie 502 avec un message clair", async () => {
+    const a = createApp({ fetch: async () => { throw new TypeError("fetch failed"); }, ownerKeys: ["k"] });
+    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
+    expect(res.status).toBe(502);
+    expect((await res.json()).message).toContain("injoignable");
+  });
+});
+
+import { DepotMemoire } from "../src/textes/depot.js";
+
+describe("API v1 — jour et textes par clé", () => {
+  const depot = new DepotMemoire([
+    { cle: "avent-semaine-2-jeudi", ressource: "messes", source: "AELF", contenu: { messes: [{ nom: "Messe du jour", lectures: [] }] } },
+  ]);
+  const app = createApp({ fetch: (async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" })) as FetchLike, ownerKeys: ["k"], depot });
+
+  it("jour avec texte par défaut et autres textes", async () => {
+    const body = await (await app.request("/v1/jour/2026-12-10?calendrier=fr&ressources=messes")).json();
+    expect(body.jour.couleurs).toEqual(["violet"]);
+    expect(body.ressources.messes.cle).toBe("avent-semaine-2-jeudi");
+    // Lorette n'a pas de lectures propres : la mémoire renvoie vers la férie.
+    expect(body.ressources.messes.autres[0].cle).toBe("avent-semaine-2-jeudi");
+    expect(body.ressources.messes.texte).toBeUndefined();
+  });
+
+  it("textes réservés aux clés d'API", async () => {
+    const sans = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&calendrier=fr")).json();
+    expect(sans.statutTextes).toBe("licence_requise");
+    const avec = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&calendrier=fr", { headers: { "x-api-key": "k" } })).json();
+    expect(avec.ressources.messes.texte.messes[0].nom).toBe("Messe du jour");
+    expect((await app.request("/v1/textes/messes/avent-semaine-2-jeudi")).status).toBe(401);
+    expect((await app.request("/v1/textes/messes/inconnue", { headers: { "x-api-key": "k" } })).status).toBe(404);
+  });
+
+  it("documentation à la racine", async () => {
+    const html = await (await app.request("/")).text();
+    expect(html).toContain("Lux Lectio");
+    expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+  });
+});
