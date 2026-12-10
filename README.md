@@ -105,5 +105,4 @@ Règle de choix : la célébration retenue par le calendrier donne la clé par d
 
 - Lancer le convertisseur sur toute l'archive (2016-2027) et relire les conflits.
 - Office : la règle de la semaine du psautier pendant le temps de Noël.
-- Calendrier propre du Cameroun (puis des autres pays francophones).
 - Étendue exacte de l'autorisation AELF (affichage dans l'application, hors connexion).
