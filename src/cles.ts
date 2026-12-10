@@ -78,7 +78,7 @@ export function cleTemporal(info: SeasonInfo, type: TypeTexte, calendrier = "uni
         // Après l'Épiphanie (fêtée un dimanche en France), les jours se nomment « lundi après l'Épiphanie »...
         const options = resolveCalendar(calendrier).options;
         const epiphanie = movableDays(Number(info.date.slice(0, 4)), options).epiphany;
-        if (toDay(info.date) > epiphanie) return `apres-epiphanie-${jour}${office}`;
+        if (toDay(info.date) > epiphanie) return `apres-epiphanie-${jour}`;
       }
       return `noel-${jj}-${MOIS[mm]}${office}`;
     }
@@ -147,4 +147,31 @@ export function choisirCle(cles: { principale: string; temporal: string }, dispo
   if (disponible(cles.principale)) return cles.principale;
   if (disponible(cles.temporal)) return cles.temporal;
   return null;
+}
+
+/** Office du soir qui appartient au lendemain (premières vêpres du dimanche et des solennités). */
+const RESSOURCES_DU_SOIR = new Set(["vepres", "complies"]);
+const RANGS_AVEC_VEILLE = new Set(["sunday", "solemnity"]);
+
+/**
+ * Clés pour une ressource donnée (messe, laudes, vêpres...).
+ * Le samedi soir et la veille d'une solennité, vêpres et complies sont celles du lendemain.
+ */
+export function clesPourRessource(
+  jour: LiturgicalDay,
+  ressource: string,
+  lendemain?: () => LiturgicalDay,
+): ClesDuJour {
+  const type: TypeTexte = ressource === "messes" ? "messe" : "office";
+  const cles = clesDuJour(jour, type);
+  if (!RESSOURCES_DU_SOIR.has(ressource) || !lendemain) return cles;
+  const demain = lendemain();
+  const rangAujourdhui = jour.celebration.rank;
+  if (!RANGS_AVEC_VEILLE.has(demain.celebration.rank)) return cles;
+  if (rangAujourdhui === "solemnity" || rangAujourdhui === "triduum") {
+    // Deux solennités qui se suivent : la plus haute garde les vêpres (préséance).
+    if (jour.celebration.precedence <= demain.celebration.precedence) return cles;
+  }
+  const veille = `veille-${clesDuJour(demain, type).principale}`;
+  return { principale: veille, temporal: veille, autres: [] };
 }

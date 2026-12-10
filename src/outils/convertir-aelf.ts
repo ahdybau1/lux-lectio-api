@@ -18,7 +18,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liturgicalDay } from "../calendar.js";
-import { clesDuJour, type TypeTexte } from "../cles.js";
+import { clesPourRessource, type TypeTexte } from "../cles.js";
+import { fromDay, toDay } from "../date.js";
 import type { Celebration } from "../types.js";
 import { champsDe, composerTexte, type Ressource, type TexteStocke } from "../textes/composer.js";
 
@@ -136,11 +137,17 @@ export interface Rapport {
   memoiresSuivantLaFerie: string[];
   memoiresEnSuperposition: string[];
   conflits: Conflit[];
-  nonRegression: { total: number; identiques: number; taux: number; differences: { date: string; cle: string | null }[] };
+  nonRegression: {
+    total: number;
+    identiques: number;
+    taux: number;
+    /** Par année civile : les années anciennes souffrent des changements de traduction (Missel 2021). */
+    parAnnee: Record<string, { total: number; identiques: number; taux: number }>;
+    differences: { date: string; cle: string | null }[];
+  };
   erreurs: { date: string; message: string }[];
 }
 
-const MEMOIRES = new Set(["obligatory_memorial", "optional_memorial", "commemoration"]);
 const COULEURS_AELF: Record<string, string> = { violet: "violet", blanc: "white", vert: "green", rouge: "red", rose: "rose", noir: "black" };
 
 /** L'AELF a-t-elle célébré une mémoire facultative ? On le voit à la couleur principale du jour. */
@@ -168,7 +175,6 @@ export function convertir(
   calendrier: string,
   zone = "france",
 ): { textes: TexteConverti[]; rapport: Rapport } {
-  const type: TypeTexte = typeDeRessource(ressource);
   const obs: Observation[] = [];
   const erreurs: Rapport["erreurs"] = [];
   const incomplets: string[] = [];
@@ -180,9 +186,10 @@ export function convertir(
         continue;
       }
       const jour = liturgicalDay(e.date, calendrier);
-      const cles = clesDuJour(jour, type);
+      const cles = clesPourRessource(jour, ressource, () => liturgicalDay(fromDay(toDay(e.date) + 1), calendrier));
       let principale = cles.principale;
-      let memoire = cles.principale !== cles.temporal && MEMOIRES.has(jour.celebration.rank);
+      // Toute célébration autre que la férie peut n'avoir que quelques parties propres.
+      let memoire = cles.principale !== cles.temporal;
       // Mémoire facultative célébrée par l'AELF : on range le texte sous la mémoire, pas sous la férie.
       if (cles.principale === cles.temporal) {
         const o = optionCelebree(jour.options, jour.celebration, e.informations);
@@ -207,40 +214,42 @@ export function convertir(
   const ajouter = (cle: string, o: Observation) => parCle.set(cle, [...(parCle.get(cle) ?? []), o]);
   for (const o of obs) if (!o.memoire) ajouter(o.principale, o);
 
-  // Champs de la férie de référence (version la plus récente) pour comparer les mémoires.
-  const champsFerie = (cle: string): Map<string, string> | null => {
-    const l = parCle.get(cle);
-    return l?.length ? l.reduce(plusRecent).champs : null;
-  };
+  // Parties de la férie de référence (version la plus récente), figées avant de traiter les mémoires.
+  const refFerie = new Map<string, Map<string, string>>();
+  for (const [cle, l] of parCle) refFerie.set(cle, l.reduce(plusRecent).champs);
 
   // 2. Mémoires : texte entièrement propre, reprise de la férie, ou parties propres posées sur la férie.
   const memoires = new Map<string, Observation[]>();
   for (const o of obs) if (o.memoire) memoires.set(o.principale, [...(memoires.get(o.principale) ?? []), o]);
 
-  const superpositions = new Map<string, { champs: Record<string, unknown>; dates: string[]; empreinte: string }>();
+  const superpositions = new Map<string, { champs: Record<string, unknown>; dates: string[]; empreinte: string; contenu: unknown }>();
   const suitLaFerie: string[] = [];
   for (const [cle, liste] of memoires) {
-    const noms = [...(liste[0]?.champs.keys() ?? [])];
-    // Parties identiques à chaque célébration de la mémoire...
-    let propres = noms.filter((n) => liste.every((o) => o.champs.get(n) === liste[0]!.champs.get(n)));
-    // ... et différentes de la férie quand on la connaît.
-    propres = propres.filter((n) =>
-      liste.some((o) => {
-        const f = champsFerie(o.temporal);
-        return !f || f.get(n) !== o.champs.get(n);
-      }),
-    );
-    const toutesConnues = liste.every((o) => champsFerie(o.temporal));
+    const ref = liste.reduce(plusRecent);
+    const noms = [...ref.champs.keys()];
+    const comparables = liste.filter((o) => refFerie.has(o.temporal));
+    let propres: string[];
+    if (comparables.length === 0 || noms.includes("*")) {
+      // Férie inconnue : une partie est propre si elle ne change pas d'une année à l'autre.
+      propres = liste.length > 1 ? noms.filter((n) => liste.every((o) => o.champs.get(n) === ref.champs.get(n))) : noms;
+      if (noms.includes("*")) propres = noms;
+    } else {
+      // Une partie est propre quand elle diffère de la férie la plupart des années
+      // (les traductions changent : on ne demande pas qu'elle soit identique chaque année).
+      propres = noms.filter((n) => {
+        let differe = 0;
+        for (const o of comparables) if (refFerie.get(o.temporal)!.get(n) !== o.champs.get(n)) differe++;
+        return differe * 2 > comparables.length;
+      });
+    }
     if (propres.length === 0) {
       suitLaFerie.push(cle);
-      for (const o of liste) ajouter(o.temporal, o);
-    } else if (propres.length === noms.length || !toutesConnues || noms.includes("*")) {
+    } else if (propres.length === noms.length || comparables.length === 0) {
       for (const o of liste) ajouter(cle, o); // texte entièrement propre
     } else {
-      const ref = liste.reduce(plusRecent);
       const valeurs = champsDe(ressource, ref.contenu);
       const champs = Object.fromEntries(propres.map((n) => [n, valeurs.get(n)]));
-      superpositions.set(cle, { champs, dates: liste.map((o) => o.date).sort(), empreinte: empreinte(champs) });
+      superpositions.set(cle, { champs, dates: liste.map((o) => o.date).sort(), empreinte: empreinte(champs), contenu: ref.contenu });
     }
   }
 
@@ -258,18 +267,24 @@ export function convertir(
     textes.push({ cle, ressource, source: "AELF", zone, empreinte: retenue.empreinte, dates: liste.map((o) => o.date).sort(), contenu: retenue.ref.contenu });
   }
   for (const [cle, s] of superpositions) {
-    textes.push({ cle, ressource, source: "AELF", zone, empreinte: s.empreinte, dates: s.dates, superposition: true, champs: s.champs });
+    textes.push({ cle, ressource, source: "AELF", zone, empreinte: s.empreinte, dates: s.dates, superposition: true, champs: s.champs, contenu: s.contenu });
   }
 
   // 4. Non-régression : chaque date, recomposée par la même règle que l'API, redonne-t-elle le texte AELF ?
   const index = new Map(textes.map((t) => [t.cle, t]));
   const differences: Rapport["nonRegression"]["differences"] = [];
   let identiques = 0;
+  const parAnnee: Rapport["nonRegression"]["parAnnee"] = {};
   for (const o of obs) {
     const t = composerTexte((c) => index.get(c) ?? null, { principale: o.principale, temporal: o.temporal });
-    if (t && empreinte(t.contenu) === o.empreinte) identiques++;
-    else differences.push({ date: o.date, cle: t?.cle ?? null });
+    const a = (parAnnee[o.date.slice(0, 4)] ??= { total: 0, identiques: 0, taux: 0 });
+    a.total++;
+    if (t && empreinte(t.contenu) === o.empreinte) {
+      identiques++;
+      a.identiques++;
+    } else differences.push({ date: o.date, cle: t?.cle ?? null });
   }
+  for (const a of Object.values(parAnnee)) a.taux = Math.round((a.identiques / a.total) * 10000) / 100;
 
   textes.sort((a, b) => a.cle.localeCompare(b.cle));
   conflits.sort((a, b) => a.cle.localeCompare(b.cle));
@@ -289,6 +304,7 @@ export function convertir(
         total: obs.length,
         identiques,
         taux: obs.length ? Math.round((identiques / obs.length) * 10000) / 100 : 0,
+        parAnnee,
         differences,
       },
       erreurs,
@@ -351,10 +367,11 @@ function principal(): void {
       superpositions: rapport.memoiresEnSuperposition.length,
       incomplets: rapport.incomplets.length,
       nonRegression: `${rapport.nonRegression.taux} %`,
+      nonRegression2026: `${rapport.nonRegression.parAnnee["2026"]?.taux ?? "-"} %`,
       erreurs: rapport.erreurs.length,
     };
     bilan.push(ligne);
-    console.log(`${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${ligne.conflits} conflits · non-régression ${ligne.nonRegression}`);
+    console.log(`${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${ligne.conflits} conflits · non-régression ${ligne.nonRegression} (2026 : ${ligne.nonRegression2026})`);
   }
   writeFileSync(join(sortie, "bilan.json"), JSON.stringify({ zone, calendrier, genere: new Date().toISOString(), bilan }, null, 2));
 }

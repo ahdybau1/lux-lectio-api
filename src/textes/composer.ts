@@ -18,7 +18,7 @@ export interface TexteStocke {
   zone?: string;
   /** Dates AELF d'origine : traçabilité, pas utilisées pour le choix. */
   dates?: string[];
-  /** Texte complet. Absent pour une superposition. */
+  /** Texte complet. Pour une superposition : le texte entier de la dernière célébration connue (repli si la férie manque). */
   contenu?: unknown;
   /** Vrai quand seules les parties propres sont stockées : elles se posent sur la férie. */
   superposition?: boolean;
@@ -109,8 +109,10 @@ export function composerTexte(
   if (propre && !propre.superposition) return { cle: propre.cle, contenu: propre.contenu };
   const ferie = cles.principale === cles.temporal ? null : lire(cles.temporal);
   if (propre?.superposition) {
-    if (!ferie?.contenu) return null;
-    return { cle: propre.cle, base: ferie.cle, contenu: fusionner(propre.ressource, ferie.contenu, propre.champs ?? {}) };
+    if (ferie?.contenu !== undefined) {
+      return { cle: propre.cle, base: ferie.cle, contenu: fusionner(propre.ressource, ferie.contenu, propre.champs ?? {}) };
+    }
+    return propre.contenu !== undefined ? { cle: propre.cle, contenu: propre.contenu } : null;
   }
   if (ferie?.contenu !== undefined) return { cle: ferie.cle, contenu: ferie.contenu };
   return null;
