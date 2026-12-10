@@ -15,6 +15,9 @@ import { composerTexte } from "../textes/composer.js";
 import { RESSOURCES, typeDeRessource, type Ressource } from "../outils/convertir-aelf.js";
 import type { DepotTextes } from "../textes/depot.js";
 import { pageDocumentation, pageLecteur } from "./pages.js";
+import { pageBible, pageMagistere, pagePrieres, pageSaints } from "./pages-contenus.js";
+import { routesContenus } from "./routes-contenus.js";
+import type { LecteurContenus } from "../contenus/depot.js";
 
 export interface AppConfig {
   fetch: FetchLike;
@@ -25,6 +28,8 @@ export interface AppConfig {
   zones?: Record<string, DepotTextes>;
   /** Zone servie quand la requête n'en précise pas. */
   zoneParDefaut?: string;
+  /** Bible, magistère, papes, saints (sortie de l'importeur de contenus). */
+  contenus?: LecteurContenus;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -204,7 +209,13 @@ export function createApp(config: AppConfig) {
     return c.json(texte);
   });
 
+  routesContenus(app, { contenus: config.contenus, autorise: proprietaire });
+
   app.get("/", (c) => c.html(pageLecteur()));
+  app.get("/bible", (c) => c.html(pageBible()));
+  app.get("/saints", (c) => c.html(pageSaints()));
+  app.get("/magistere", (c) => c.html(pageMagistere()));
+  app.get("/prieres", (c) => c.html(pagePrieres()));
   app.get("/documentation", (c) => c.html(pageDocumentation("")!));
   app.get("/documentation/:sujet", (c) => {
     const page = pageDocumentation(c.req.param("sujet"));

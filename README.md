@@ -35,17 +35,35 @@ Seule la France a déjà son calendrier propre dans le moteur ; les autres zones
 
 Les textes produits restent **hors du dépôt** : ils sont sous droits.
 
-### 2. Lancer l'API avec toutes les zones
+### 2. Importer la Bible, le magistère, les papes et les saints
 
 ```bash
 cd /c/Users/ahdybau/lux-lectio-api
 npm run build
-LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" node dist/server/main.js
+node dist/outils/importer-contenus.js --sources "/c/Users/ahdybau/Documents/Codex/2026-12-07/bo/outputs" --sortie "/c/Users/ahdybau/lux-lectio-donnees/contenus"
 ```
 
-Puis ouvrir <http://localhost:8787/> : le lecteur du jour (messe et offices). La documentation est sur <http://localhost:8787/documentation>.
+Bible AELF, Catéchisme (§ 1-2865), Compendium (598 questions), Code de droit canonique, 16 documents de Vatican II, documents des 12 derniers papes, fiches de saints. La liste des 267 papes et les prières sont dans le code.
 
-Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local, aucune clé à saisir). En ligne, ajouter `LUXLECTIO_OWNER_KEYS="cle1,cle2"` : seules les applications qui envoient l'en-tête `x-api-key` reçoivent les textes.
+### 3. Lancer
+
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
+npm run lancer
+```
+
+Le serveur trouve seul `../lux-lectio-donnees/textes` et `../lux-lectio-donnees/contenus`. Ouvrir <http://localhost:8787/>.
+
+| Page | Contenu |
+| --- | --- |
+| `/` | Aujourd'hui : messe et offices du jour |
+| `/bible` | Bible AELF, livre par livre |
+| `/saints` | Saints du jour (calendrier liturgique puis autres saints), recherche |
+| `/magistere` | Catéchisme, Compendium, Droit canonique, Vatican II, les 267 papes et leurs documents |
+| `/prieres` | Prières usuelles en français et en latin |
+| `/documentation` | Documentation de l'API |
+
+Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local). En ligne, ajouter `LUXLECTIO_OWNER_KEYS="cle1,cle2"` : les textes sous droits (AELF, Saint-Siège) ne sont servis qu'avec l'en-tête `x-api-key`.
 
 ## Routes
 
@@ -54,6 +72,12 @@ Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local, aucune clé à saisir
 | `GET /` | Lecteur du jour : messe et offices |
 | `GET /documentation` | Documentation de l'API, une page par sujet |
 | `GET /v1/zones` | Zones AELF, calendrier de chacune, textes chargés ou non |
+| `GET /v1/bible`, `/v1/bible/{livre}/{chapitre}` | Bible AELF |
+| `GET /v1/magistere/{catechisme\|compendium\|droit-canonique}?de=&a=` | Sommaire, ou paragraphes / questions / canons d'une plage |
+| `GET /v1/magistere/vatican-ii`, `/v1/magistere/vatican-ii/{id}` | Documents du Concile |
+| `GET /v1/papes`, `/v1/papes/{id}`, `/v1/papes/{id}/documents/{doc}` | Les 267 papes, leurs documents |
+| `GET /v1/saints/jour/{date}?zone=`, `/v1/saints?q=` | Saints du jour, recherche |
+| `GET /v1/prieres`, `/v1/prieres/{id}` | Prières |
 | `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
 | `GET /v1/jour/{date}?zone=romain&textes=0` | Idem sans les textes (clés seulement) |
 | `GET /v1/textes/{ressource}/{clé}?zone=romain` | Un texte par sa clé (en-tête `x-api-key` requis) |

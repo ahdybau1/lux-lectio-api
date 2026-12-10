@@ -14,7 +14,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/server/main.js",
     "convertir": "node dist/outils/convertir-aelf.js",
-    "dev": "npm run build && node dist/server/main.js"
+    "dev": "npm run build && node dist/server/main.js",
+    "lancer": "npm run build && node dist/server/main.js",
+    "importer": "node dist/outils/importer-contenus.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

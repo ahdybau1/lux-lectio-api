@@ -153,3 +153,54 @@ describe("API v1 — jour et textes par clé", () => {
     expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 });
+
+import { ContenusMemoire } from "../src/contenus/depot.js";
+
+describe("contenus : Bible, magistère, papes, saints, prières", () => {
+  const contenus = new ContenusMemoire({
+    "bible/aelf/index.json": { livres: [{ id: "Jn", nom: "Évangile selon saint Jean", testament: "nouveau", chapitres: ["1"] }] },
+    "bible/aelf/Jn/1.json": { livre: "Jn", nomLivre: "Jean", chapitre: "1", versets: [{ n: "1", texte: "Au commencement était le Verbe" }] },
+    "magistere/catechisme.json": {
+      id: "catechisme",
+      titre: "Catéchisme",
+      droits: "©",
+      elements: [
+        { type: "titre", niveau: 5, texte: "PROLOGUE" },
+        { type: "paragraphe", numero: "1", texte: "Dieu, infiniment parfait" },
+        { type: "paragraphe", numero: "2", texte: "Pour que cet appel" },
+      ],
+    },
+    "saints/saints.json": { source: "Wikidata", saints: [{ id: "Q1", nom: "Nicaise", description: null, naissance: null, mort: null, fetes: ["12-14"], liens: {} }], parDate: { "12-14": ["Q1"] } },
+  });
+  const app = createApp({ fetch: (async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" })) as FetchLike, contenus });
+
+  it("Bible : livres et chapitre", async () => {
+    expect((await (await app.request("/v1/bible")).json()).livres[0].id).toBe("Jn");
+    expect((await (await app.request("/v1/bible/Jn/1")).json()).versets[0].texte).toContain("Verbe");
+  });
+  it("Catéchisme : sommaire puis plage de paragraphes", async () => {
+    expect((await (await app.request("/v1/magistere/catechisme")).json()).sommaire[0]).toMatchObject({ titre: "PROLOGUE", premier: "1" });
+    const p = await (await app.request("/v1/magistere/catechisme?de=2&a=2")).json();
+    expect(p.elements.map((e: { numero?: string }) => e.numero)).toEqual(["2"]);
+  });
+  it("Papes : les 267, du premier au pape régnant", async () => {
+    const j = await (await app.request("/v1/papes")).json();
+    expect(j.nombre).toBe(267);
+    expect(j.papes[0].nom).toBe("Pierre");
+    expect(j.papes.at(-1)).toMatchObject({ nom: "Léon XIV", enCours: true });
+  });
+  it("Saints du jour : calendrier liturgique puis autres saints", async () => {
+    const j = await (await app.request("/v1/saints/jour/2026-12-14?zone=france")).json();
+    expect(j.liturgie[0].celebration).toBe("john_of_the_cross");
+    expect(j.autres[0].nom).toBe("Nicaise");
+    const dimanche = await (await app.request("/v1/saints/jour/2026-12-13?zone=france")).json();
+    expect(dimanche.liturgie[0]).toMatchObject({ celebration: "lucy", empeche: true });
+  });
+  it("Prières : liste et texte", async () => {
+    expect((await (await app.request("/v1/prieres")).json()).prieres.length).toBeGreaterThan(10);
+    expect((await (await app.request("/v1/prieres/notre-pere")).json()).latin[0]).toContain("Pater noster");
+  });
+  it("Pages de lecture", async () => {
+    for (const p of ["/bible", "/saints", "/magistere", "/prieres"]) expect((await app.request(p)).status).toBe(200);
+  });
+});
