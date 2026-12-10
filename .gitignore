@@ -2,8 +2,8 @@ node_modules/
 dist/
 
 # Textes sous droits (AELF) : jamais dans le dépôt
-donnees/
-textes/
+/donnees/
+/textes/
 *.local.json
 
 .env
