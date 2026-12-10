@@ -18,10 +18,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liturgicalDay } from "../calendar.js";
-import { clesDuJour, choisirCle, type TypeTexte } from "../cles.js";
+import { clesDuJour, type TypeTexte } from "../cles.js";
+import type { Celebration } from "../types.js";
+import { champsDe, composerTexte, type Ressource, type TexteStocke } from "../textes/composer.js";
 
-export const RESSOURCES = ["messes", "lectures", "laudes", "tierce", "sexte", "none", "vepres", "complies"] as const;
-export type Ressource = (typeof RESSOURCES)[number];
+import { RESSOURCES as LISTE } from "../textes/composer.js";
+export { RESSOURCES, type Ressource } from "../textes/composer.js";
+const RESSOURCES = LISTE;
 
 export function typeDeRessource(r: Ressource): TypeTexte {
   return r === "messes" ? "messe" : "office";
@@ -96,24 +99,24 @@ export function contenuDe(fichier: Record<string, unknown>): unknown {
 export interface EntreeDatee {
   date: string;
   contenu: unknown;
+  /** Bloc « informations » du fichier AELF : dit quelle célébration l'AELF a retenue. */
+  informations?: Record<string, unknown>;
 }
 
 interface Observation {
   date: string;
   principale: string;
   temporal: string;
-  /** Vrai quand la célébration du jour est une mémoire ou une commémoraison (lectures souvent de la férie). */
+  /** Mémoire ou commémoraison célébrée ce jour-là (texte souvent composé sur la férie). */
   memoire: boolean;
   empreinte: string;
+  champs: Map<string, string>;
+  contenu: unknown;
 }
 
-export interface TexteConverti {
-  cle: string;
-  ressource: Ressource;
+export interface TexteConverti extends TexteStocke {
   empreinte: string;
-  /** Dates AELF d'où vient ce texte (traçabilité). */
   dates: string[];
-  contenu: unknown;
 }
 
 export interface Conflit {
@@ -127,11 +130,35 @@ export interface Rapport {
   zone: string;
   calendrier: string;
   fichiers: number;
+  /** Fichiers AELF dont une partie est vide : écartés. */
+  incomplets: string[];
   cles: number;
   memoiresSuivantLaFerie: string[];
+  memoiresEnSuperposition: string[];
   conflits: Conflit[];
   nonRegression: { total: number; identiques: number; taux: number; differences: { date: string; cle: string | null }[] };
   erreurs: { date: string; message: string }[];
+}
+
+const MEMOIRES = new Set(["obligatory_memorial", "optional_memorial", "commemoration"]);
+const COULEURS_AELF: Record<string, string> = { violet: "violet", blanc: "white", vert: "green", rouge: "red", rose: "rose", noir: "black" };
+
+/** L'AELF a-t-elle célébré une mémoire facultative ? On le voit à la couleur principale du jour. */
+function optionCelebree(options: Celebration[], temporal: Celebration, info: Record<string, unknown> | undefined): Celebration | null {
+  if (!info || options.length === 0) return null;
+  const couleur = COULEURS_AELF[String(info.couleur ?? "").toLowerCase()];
+  if (!couleur || temporal.colors.includes(couleur as Celebration["colors"][number])) return null;
+  return options.find((o) => o.colors.includes(couleur as Celebration["colors"][number])) ?? null;
+}
+
+/** Un fichier dont une lecture ou une partie est vide n'est pas une source fiable. */
+function incomplet(ressource: Ressource, contenu: unknown): boolean {
+  if (ressource !== "messes") return false;
+  for (const v of champsDe(ressource, contenu).values()) {
+    const l = v as Record<string, unknown>;
+    if (l && typeof l === "object" && "contenu" in l && !String(normaliser(l.contenu) ?? "")) return true;
+  }
+  return false;
 }
 
 /** Cœur du convertisseur, sans accès disque (testable). */
@@ -141,93 +168,107 @@ export function convertir(
   calendrier: string,
   zone = "france",
 ): { textes: TexteConverti[]; rapport: Rapport } {
-  const type = typeDeRessource(ressource);
-  const contenus = new Map<string, unknown>(); // empreinte -> contenu
+  const type: TypeTexte = typeDeRessource(ressource);
   const obs: Observation[] = [];
   const erreurs: Rapport["erreurs"] = [];
+  const incomplets: string[] = [];
 
   for (const e of entrees) {
     try {
+      if (incomplet(ressource, e.contenu)) {
+        incomplets.push(e.date);
+        continue;
+      }
       const jour = liturgicalDay(e.date, calendrier);
       const cles = clesDuJour(jour, type);
-      const h = empreinte(e.contenu);
-      if (!contenus.has(h)) contenus.set(h, e.contenu);
-      const rang = jour.celebration.rank;
-      obs.push({
-        date: e.date,
-        principale: cles.principale,
-        temporal: cles.temporal,
-        memoire: cles.principale !== cles.temporal && (rang === "obligatory_memorial" || rang === "optional_memorial" || rang === "commemoration"),
-        empreinte: h,
-      });
+      let principale = cles.principale;
+      let memoire = cles.principale !== cles.temporal && MEMOIRES.has(jour.celebration.rank);
+      // Mémoire facultative célébrée par l'AELF : on range le texte sous la mémoire, pas sous la férie.
+      if (cles.principale === cles.temporal) {
+        const o = optionCelebree(jour.options, jour.celebration, e.informations);
+        const autre = o && cles.autres.find((a) => a.celebration === o.id);
+        if (autre) {
+          principale = autre.cle;
+          memoire = true;
+        }
+      }
+      const champs = new Map<string, string>();
+      for (const [k, v] of champsDe(ressource, e.contenu)) champs.set(k, empreinte(v));
+      obs.push({ date: e.date, principale, temporal: cles.temporal, memoire, empreinte: empreinte(e.contenu), champs, contenu: e.contenu });
     } catch (err) {
       erreurs.push({ date: e.date, message: (err as Error).message });
     }
   }
 
-  // 1. Empreintes vues sous chaque clé du temporal (jours sans mémoire).
-  const parTemporal = new Map<string, Set<string>>();
-  for (const o of obs) {
-    if (o.principale !== o.temporal) continue;
-    const s = parTemporal.get(o.temporal) ?? new Set<string>();
-    s.add(o.empreinte);
-    parTemporal.set(o.temporal, s);
+  const plusRecent = (a: Observation, b: Observation) => (a.date < b.date ? b : a);
+
+  // 1. Textes des jours sans mémoire, par clé.
+  const parCle = new Map<string, Observation[]>();
+  const ajouter = (cle: string, o: Observation) => parCle.set(cle, [...(parCle.get(cle) ?? []), o]);
+  for (const o of obs) if (!o.memoire) ajouter(o.principale, o);
+
+  // Champs de la férie de référence (version la plus récente) pour comparer les mémoires.
+  const champsFerie = (cle: string): Map<string, string> | null => {
+    const l = parCle.get(cle);
+    return l?.length ? l.reduce(plusRecent).champs : null;
+  };
+
+  // 2. Mémoires : texte entièrement propre, reprise de la férie, ou parties propres posées sur la férie.
+  const memoires = new Map<string, Observation[]>();
+  for (const o of obs) if (o.memoire) memoires.set(o.principale, [...(memoires.get(o.principale) ?? []), o]);
+
+  const superpositions = new Map<string, { champs: Record<string, unknown>; dates: string[]; empreinte: string }>();
+  const suitLaFerie: string[] = [];
+  for (const [cle, liste] of memoires) {
+    const noms = [...(liste[0]?.champs.keys() ?? [])];
+    // Parties identiques à chaque célébration de la mémoire...
+    let propres = noms.filter((n) => liste.every((o) => o.champs.get(n) === liste[0]!.champs.get(n)));
+    // ... et différentes de la férie quand on la connaît.
+    propres = propres.filter((n) =>
+      liste.some((o) => {
+        const f = champsFerie(o.temporal);
+        return !f || f.get(n) !== o.champs.get(n);
+      }),
+    );
+    const toutesConnues = liste.every((o) => champsFerie(o.temporal));
+    if (propres.length === 0) {
+      suitLaFerie.push(cle);
+      for (const o of liste) ajouter(o.temporal, o);
+    } else if (propres.length === noms.length || !toutesConnues || noms.includes("*")) {
+      for (const o of liste) ajouter(cle, o); // texte entièrement propre
+    } else {
+      const ref = liste.reduce(plusRecent);
+      const valeurs = champsDe(ressource, ref.contenu);
+      const champs = Object.fromEntries(propres.map((n) => [n, valeurs.get(n)]));
+      superpositions.set(cle, { champs, dates: liste.map((o) => o.date).sort(), empreinte: empreinte(champs) });
+    }
   }
 
-  // 2. Les mémoires : lectures propres ou reprise de la férie ?
-  const versionsMemoire = new Map<string, Set<string>>();
-  for (const o of obs) {
-    if (!o.memoire) continue;
-    const s = versionsMemoire.get(o.principale) ?? new Set<string>();
-    s.add(o.empreinte);
-    versionsMemoire.set(o.principale, s);
-  }
-  const suitLaFerie = new Set<string>();
-  for (const o of obs) {
-    if (!o.memoire) continue;
-    const variable = (versionsMemoire.get(o.principale)?.size ?? 0) > 1;
-    const egaleFerie = parTemporal.get(o.temporal)?.has(o.empreinte) ?? false;
-    if (variable || egaleFerie) suitLaFerie.add(o.principale);
-  }
-
-  // 3. Regroupement final par clé.
-  const groupes = new Map<string, Map<string, string[]>>(); // clé -> empreinte -> dates
-  const cleRetenue = (o: Observation) => (o.memoire && suitLaFerie.has(o.principale) ? o.temporal : o.principale);
-  for (const o of obs) {
-    const cle = cleRetenue(o);
-    const g = groupes.get(cle) ?? new Map<string, string[]>();
-    const d = g.get(o.empreinte) ?? [];
-    d.push(o.date);
-    g.set(o.empreinte, d);
-    groupes.set(cle, g);
-  }
-
+  // 3. Version retenue par clé : la plus récente (corrections de l'AELF).
   const textes: TexteConverti[] = [];
   const conflits: Conflit[] = [];
-  const choisie = new Map<string, string>();
-  for (const [cle, g] of groupes) {
-    // La version la plus récente l'emporte (corrections de l'AELF).
-    const versions = [...g.entries()].map(([h, dates]) => ({ empreinte: h, dates: dates.sort() }));
-    versions.sort((a, b) => (a.dates.at(-1)! < b.dates.at(-1)! ? 1 : -1));
-    const retenue = versions[0]!;
-    choisie.set(cle, retenue.empreinte);
-    if (versions.length > 1) conflits.push({ cle, retenue: retenue.empreinte, versions });
-    textes.push({
-      cle,
-      ressource,
-      empreinte: retenue.empreinte,
-      dates: versions.flatMap((v) => v.dates).sort(),
-      contenu: contenus.get(retenue.empreinte),
-    });
+  for (const [cle, liste] of parCle) {
+    const versions = new Map<string, Observation[]>();
+    for (const o of liste) versions.set(o.empreinte, [...(versions.get(o.empreinte) ?? []), o]);
+    const triees = [...versions.entries()]
+      .map(([h, l]) => ({ empreinte: h, dates: l.map((o) => o.date).sort(), ref: l.reduce(plusRecent) }))
+      .sort((a, b) => (a.dates.at(-1)! < b.dates.at(-1)! ? 1 : -1));
+    const retenue = triees[0]!;
+    if (triees.length > 1) conflits.push({ cle, retenue: retenue.empreinte, versions: triees.map(({ empreinte: e, dates }) => ({ empreinte: e, dates })) });
+    textes.push({ cle, ressource, source: "AELF", zone, empreinte: retenue.empreinte, dates: liste.map((o) => o.date).sort(), contenu: retenue.ref.contenu });
+  }
+  for (const [cle, s] of superpositions) {
+    textes.push({ cle, ressource, source: "AELF", zone, empreinte: s.empreinte, dates: s.dates, superposition: true, champs: s.champs });
   }
 
-  // 4. Non-régression : chaque date, recalculée par la même règle que l'API, redonne-t-elle le texte AELF ?
+  // 4. Non-régression : chaque date, recomposée par la même règle que l'API, redonne-t-elle le texte AELF ?
+  const index = new Map(textes.map((t) => [t.cle, t]));
   const differences: Rapport["nonRegression"]["differences"] = [];
   let identiques = 0;
   for (const o of obs) {
-    const cle = choisirCle(o, (c) => choisie.has(c));
-    if (cle !== null && choisie.get(cle) === o.empreinte) identiques++;
-    else differences.push({ date: o.date, cle });
+    const t = composerTexte((c) => index.get(c) ?? null, { principale: o.principale, temporal: o.temporal });
+    if (t && empreinte(t.contenu) === o.empreinte) identiques++;
+    else differences.push({ date: o.date, cle: t?.cle ?? null });
   }
 
   textes.sort((a, b) => a.cle.localeCompare(b.cle));
@@ -239,8 +280,10 @@ export function convertir(
       zone,
       calendrier,
       fichiers: entrees.length,
+      incomplets,
       cles: textes.length,
-      memoiresSuivantLaFerie: [...suitLaFerie].sort(),
+      memoiresSuivantLaFerie: suitLaFerie.sort(),
+      memoiresEnSuperposition: [...superpositions.keys()].sort(),
       conflits,
       nonRegression: {
         total: obs.length,
@@ -287,7 +330,7 @@ function principal(): void {
       if (!m || m[1]! < du || m[1]! > au) continue;
       try {
         const fichier = JSON.parse(readFileSync(join(dossier, nom), "utf8")) as Record<string, unknown>;
-        entrees.push({ date: m[1]!, contenu: contenuDe(fichier) });
+        entrees.push({ date: m[1]!, contenu: contenuDe(fichier), informations: fichier.informations as Record<string, unknown> | undefined });
       } catch {
         console.warn(`Illisible : ${nom}`);
       }
@@ -297,7 +340,7 @@ function principal(): void {
     const dossierSortie = join(sortie, ressource);
     mkdirSync(dossierSortie, { recursive: true });
     for (const t of textes) {
-      writeFileSync(join(dossierSortie, `${t.cle}.json`), JSON.stringify({ ...t, source: "AELF", zone }, null, 2));
+      writeFileSync(join(dossierSortie, `${t.cle}.json`), JSON.stringify(t, null, 2));
     }
     writeFileSync(join(sortie, `rapport-${ressource}.json`), JSON.stringify(rapport, null, 2));
     const ligne = {
@@ -305,6 +348,8 @@ function principal(): void {
       fichiers: rapport.fichiers,
       cles: rapport.cles,
       conflits: rapport.conflits.length,
+      superpositions: rapport.memoiresEnSuperposition.length,
+      incomplets: rapport.incomplets.length,
       nonRegression: `${rapport.nonRegression.taux} %`,
       erreurs: rapport.erreurs.length,
     };
