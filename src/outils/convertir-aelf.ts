@@ -322,18 +322,20 @@ function argument(nom: string, defaut?: string): string | undefined {
 
 /**
  * Calendrier du moteur utilisé pour chaque zone AELF.
- * Seule la France a déjà son calendrier propre ; les autres zones utilisent le calendrier romain
- * en attendant le leur (le taux de non-régression montre l'écart à combler).
+ * Les dates mobiles (Épiphanie, Ascension, Saint-Sacrement) sont celles relevées dans l'archive ;
+ * les saints propres de chaque pays restent à ajouter (le taux de non-régression montre l'écart).
+ * Attention : la zone « afrique » de l'AELF est l'Afrique du Nord (Notre-Dame d'Afrique, saint Optat),
+ * pas l'Afrique subsaharienne ni le Cameroun.
  */
 export const CALENDRIER_DE_ZONE: Record<string, string> = {
   france: "fr",
-  romain: "universal",
-  afrique: "universal",
-  belgique: "universal",
-  canada: "universal",
-  luxembourg: "universal",
-  suisse: "universal",
-  monaco: "universal",
+  romain: "aelf-romain",
+  afrique: "aelf-afrique",
+  belgique: "be",
+  canada: "ca",
+  luxembourg: "lu",
+  suisse: "ch",
+  monaco: "mc",
 };
 
 /** Zones présentes dans l'archive : dossiers qui contiennent au moins une ressource AELF. */
