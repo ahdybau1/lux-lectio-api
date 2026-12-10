@@ -35,26 +35,25 @@ Seule la France a déjà son calendrier propre dans le moteur ; les autres zones
 
 Les textes produits restent **hors du dépôt** : ils sont sous droits.
 
-### 2. Lancer l'API avec ces textes
+### 2. Lancer l'API avec toutes les zones
 
 ```bash
 cd /c/Users/ahdybau/lux-lectio-api
 npm run build
-LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" LUXLECTIO_ZONE=france LUXLECTIO_OWNER_KEYS="remplace-par-une-cle-secrete" node dist/server/main.js
+LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" LUXLECTIO_OWNER_KEYS="remplace-par-une-cle-secrete" node dist/server/main.js
 ```
 
-Zones disponibles (celles de l'AELF) et calendrier correspondant : romain → `aelf-romain`, france → `fr`, afrique → `aelf-afrique`, belgique → `be`, canada → `ca`, luxembourg → `lu`, monaco → `mc`, suisse → `ch`.
-
-Puis ouvrir <http://localhost:8787/> : documentation et essai en direct.
+Les 8 zones sont chargées d'un coup. Chaque requête choisit sa zone avec `?zone=` (défaut : `romain`) ; le calendrier suit la zone. Puis ouvrir <http://localhost:8787/> : documentation et essai en direct.
 
 ## Routes
 
 | Route | Renvoie |
 | --- | --- |
 | `GET /` | Documentation de l'API (charte Lux Lectio) |
-| `GET /v1/jour/{date}?calendrier=fr` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
-| `GET /v1/jour/{date}?calendrier=fr&textes=1` | Idem avec les textes (en-tête `x-api-key` requis) |
-| `GET /v1/textes/{ressource}/{clé}` | Un texte par sa clé (en-tête `x-api-key` requis) |
+| `GET /v1/zones` | Zones AELF, calendrier de chacune, textes chargés ou non |
+| `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
+| `GET /v1/jour/{date}?zone=romain&textes=1` | Idem avec les textes (en-tête `x-api-key` requis) |
+| `GET /v1/textes/{ressource}/{clé}?zone=romain` | Un texte par sa clé (en-tête `x-api-key` requis) |
 | `GET /v1/calendar/day/{date}?calendar=fr` | Jour liturgique calculé par le moteur |
 | `GET /v1/calendar/range?from=&to=&calendar=` | Jours d'une période (366 au plus) |
 | `GET /v1/calendar/year/{année}?calendar=` | Année civile complète |

@@ -6,7 +6,7 @@
 import { Hono } from "hono";
 import { liturgicalDay, liturgicalRange, yearCalendar, ENGINE_VERSION } from "../calendar.js";
 import { movableDates } from "../movable.js";
-import { CALENDARS, resolveCalendar } from "../calendars.js";
+import { CALENDARS, CALENDRIER_DE_ZONE, resolveCalendar } from "../calendars.js";
 import { fetchMassTexts, supportedLanguages, DEFAULT_SOURCES, type SourceSettings } from "../texts/registry.js";
 import { SourceError, type FetchLike, type MassTexts } from "../texts/types.js";
 import { clesPourRessource } from "../cles.js";
@@ -21,8 +21,10 @@ export interface AppConfig {
   sources?: SourceSettings;
   /** Clés d'API autorisées à recevoir les textes de tiers (niveau B) : tes propres applis. */
   ownerKeys?: string[];
-  /** Textes rangés par clé (sortie du convertisseur AELF). */
-  depot?: DepotTextes;
+  /** Textes rangés par clé, une entrée par zone AELF (romain, france, afrique...). */
+  zones?: Record<string, DepotTextes>;
+  /** Zone servie quand la requête n'en précise pas. */
+  zoneParDefaut?: string;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -107,13 +109,33 @@ export function createApp(config: AppConfig) {
   // Jour complet : célébration, texte par défaut et autres textes possibles, messe et offices.
 
   const proprietaire = (cle: string | undefined) => cle !== undefined && ownerKeys.has(cle);
+  const zones = config.zones ?? {};
+  const zoneParDefaut = config.zoneParDefaut ?? (zones.romain ? "romain" : Object.keys(zones)[0] ?? "romain");
+  const zoneParam = (q: string | undefined) => {
+    const zone = q ?? zoneParDefaut;
+    if (!CALENDRIER_DE_ZONE[zone]) throw new Error(`Zone inconnue : « ${zone} » (zones : ${Object.keys(CALENDRIER_DE_ZONE).join(", ")})`);
+    return zone;
+  };
+
+  app.get("/v1/zones", (c) =>
+    c.json(
+      Object.entries(CALENDRIER_DE_ZONE).map(([zone, calendrier]) => ({
+        zone,
+        calendrier,
+        textes: zones[zone] !== undefined,
+        parDefaut: zone === zoneParDefaut,
+      })),
+    ),
+  );
 
   app.get("/v1/jour/:date", (c) => {
     const date = c.req.param("date");
     if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
-    const calendrier = calendarParam(c.req.query("calendrier") ?? c.req.query("calendar"));
+    const zone = zoneParam(c.req.query("zone"));
+    // Le calendrier suit la zone ; on peut le forcer avec ?calendrier=
+    const calendrier = calendarParam(c.req.query("calendrier") ?? c.req.query("calendar") ?? CALENDRIER_DE_ZONE[zone]);
     const jour = liturgicalDay(date, calendrier);
-    const depot = config.depot;
+    const depot = zones[zone];
     const avecTextes = c.req.query("textes") === "1";
     const autorise = proprietaire(c.req.header("x-api-key"));
     const demandees = (c.req.query("ressources")?.split(",") ?? [...RESSOURCES]).filter((r): r is Ressource =>
@@ -149,6 +171,7 @@ export function createApp(config: AppConfig) {
     c.header("Cache-Control", autorise ? "private, max-age=3600" : "public, max-age=3600");
     return c.json({
       date,
+      zone,
       calendrier,
       jour: {
         nom: jour.celebration.name,
@@ -174,7 +197,7 @@ export function createApp(config: AppConfig) {
     const ressource = c.req.param("ressource") as Ressource;
     if (!(RESSOURCES as readonly string[]).includes(ressource)) return c.json({ error: "bad_request", message: "ressource inconnue" }, 400);
     if (!proprietaire(c.req.header("x-api-key"))) return c.json({ error: "licence_requise", message: "clé d'API requise" }, 401);
-    const texte = config.depot?.lire(ressource, c.req.param("cle")) ?? null;
+    const texte = zones[zoneParam(c.req.query("zone"))]?.lire(ressource, c.req.param("cle")) ?? null;
     if (!texte) return c.json({ error: "introuvable", message: "aucun texte sous cette clé" }, 404);
     return c.json(texte);
   });
