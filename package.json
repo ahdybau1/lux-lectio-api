@@ -16,6 +16,7 @@
     "convertir": "node dist/outils/convertir-aelf.js",
     "dev": "npm run build && node dist/server/main.js",
     "lancer": "npm run build && node dist/server/main.js",
+    "collecter": "node dist/outils/collecte/index.js",
     "importer": "node dist/outils/importer-contenus.js"
   },
   "devDependencies": {
@@ -25,6 +26,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "cheerio": "^1.2.0",
     "hono": "^4.13.19"
   }
 }
