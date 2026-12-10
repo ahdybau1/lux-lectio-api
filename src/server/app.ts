@@ -14,7 +14,7 @@ import { fromDay, toDay } from "../date.js";
 import { composerTexte } from "../textes/composer.js";
 import { RESSOURCES, typeDeRessource, type Ressource } from "../outils/convertir-aelf.js";
 import type { DepotTextes } from "../textes/depot.js";
-import { pageDocumentation } from "./documentation.js";
+import { pageDocumentation, pageLecteur } from "./pages.js";
 
 export interface AppConfig {
   fetch: FetchLike;
@@ -108,7 +108,9 @@ export function createApp(config: AppConfig) {
   // ---------------------------------------------------------------------------
   // Jour complet : célébration, texte par défaut et autres textes possibles, messe et offices.
 
-  const proprietaire = (cle: string | undefined) => cle !== undefined && ownerKeys.has(cle);
+  // Sans clé configurée (usage local), tout est ouvert ; en ligne, les textes demandent une clé.
+  const ouvert = ownerKeys.size === 0;
+  const proprietaire = (cle: string | undefined) => ouvert || (cle !== undefined && ownerKeys.has(cle));
   const zones = config.zones ?? {};
   const zoneParDefaut = config.zoneParDefaut ?? (zones.romain ? "romain" : Object.keys(zones)[0] ?? "romain");
   const zoneParam = (q: string | undefined) => {
@@ -136,7 +138,7 @@ export function createApp(config: AppConfig) {
     const calendrier = calendarParam(c.req.query("calendrier") ?? c.req.query("calendar") ?? CALENDRIER_DE_ZONE[zone]);
     const jour = liturgicalDay(date, calendrier);
     const depot = zones[zone];
-    const avecTextes = c.req.query("textes") === "1";
+    const avecTextes = c.req.query("textes") !== "0";
     const autorise = proprietaire(c.req.header("x-api-key"));
     const demandees = (c.req.query("ressources")?.split(",") ?? [...RESSOURCES]).filter((r): r is Ressource =>
       (RESSOURCES as readonly string[]).includes(r),
@@ -202,7 +204,12 @@ export function createApp(config: AppConfig) {
     return c.json(texte);
   });
 
-  app.get("/", (c) => c.html(pageDocumentation()));
+  app.get("/", (c) => c.html(pageLecteur()));
+  app.get("/documentation", (c) => c.html(pageDocumentation("")!));
+  app.get("/documentation/:sujet", (c) => {
+    const page = pageDocumentation(c.req.param("sujet"));
+    return page ? c.html(page) : c.redirect("/documentation");
+  });
 
   return app;
 }

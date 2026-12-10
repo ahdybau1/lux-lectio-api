@@ -40,19 +40,22 @@ Les textes produits restent **hors du dépôt** : ils sont sous droits.
 ```bash
 cd /c/Users/ahdybau/lux-lectio-api
 npm run build
-LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" LUXLECTIO_OWNER_KEYS="remplace-par-une-cle-secrete" node dist/server/main.js
+LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" node dist/server/main.js
 ```
 
-Les 8 zones sont chargées d'un coup. Chaque requête choisit sa zone avec `?zone=` (défaut : `romain`) ; le calendrier suit la zone. Puis ouvrir <http://localhost:8787/> : documentation et essai en direct.
+Puis ouvrir <http://localhost:8787/> : le lecteur du jour (messe et offices). La documentation est sur <http://localhost:8787/documentation>.
+
+Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local, aucune clé à saisir). En ligne, ajouter `LUXLECTIO_OWNER_KEYS="cle1,cle2"` : seules les applications qui envoient l'en-tête `x-api-key` reçoivent les textes.
 
 ## Routes
 
 | Route | Renvoie |
 | --- | --- |
-| `GET /` | Documentation de l'API (charte Lux Lectio) |
+| `GET /` | Lecteur du jour : messe et offices |
+| `GET /documentation` | Documentation de l'API, une page par sujet |
 | `GET /v1/zones` | Zones AELF, calendrier de chacune, textes chargés ou non |
 | `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
-| `GET /v1/jour/{date}?zone=romain&textes=1` | Idem avec les textes (en-tête `x-api-key` requis) |
+| `GET /v1/jour/{date}?zone=romain&textes=0` | Idem sans les textes (clés seulement) |
 | `GET /v1/textes/{ressource}/{clé}?zone=romain` | Un texte par sa clé (en-tête `x-api-key` requis) |
 | `GET /v1/calendar/day/{date}?calendar=fr` | Jour liturgique calculé par le moteur |
 | `GET /v1/calendar/range?from=&to=&calendar=` | Jours d'une période (366 au plus) |
