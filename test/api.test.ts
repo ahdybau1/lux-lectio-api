@@ -135,6 +135,18 @@ describe("API v1 — jour et textes par clé", () => {
     expect((await app.request("/v1/jour/2026-05-17?zone=mars")).status).toBe(400);
   });
 
+  it("mode local (aucune clé configurée) : textes servis sans clé", async () => {
+    const local = createApp({ fetch: (async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" })) as FetchLike, zones: { france: depot } });
+    const j = await (await local.request("/v1/jour/2026-12-10?zone=france&ressources=messes")).json();
+    expect(j.statutTextes).toBe("ok");
+    expect(j.ressources.messes.texte.messes[0].nom).toBe("Messe du jour");
+  });
+
+  it("pages : lecteur et documentation séparée", async () => {
+    expect(await (await app.request("/documentation/cles")).text()).toContain("Clés des textes");
+    expect((await app.request("/documentation/inconnu")).status).toBe(302);
+  });
+
   it("documentation à la racine", async () => {
     const html = await (await app.request("/")).text();
     expect(html).toContain("Lux Lectio");

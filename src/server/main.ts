@@ -14,11 +14,12 @@ const disabled = new Set((process.env.LUXLECTIO_DISABLE ?? "").split(",").map((s
 const dossierTextes = process.env.LUXLECTIO_TEXTES;
 const zones = dossierTextes ? chargerZones(dossierTextes, process.env.LUXLECTIO_ZONE ?? "romain") : {};
 
+const cles = (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createApp({
   zones,
   zoneParDefaut: process.env.LUXLECTIO_ZONE,
   fetch: (url) => fetch(url, { headers: { "User-Agent": "LuxLectio/0.2" } }),
-  ownerKeys: (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  ownerKeys: cles,
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
     aelfZone: process.env.AELF_ZONE ?? "france",
@@ -35,4 +36,8 @@ serveur.on("error", (err: NodeJS.ErrnoException) => {
   }
   throw err;
 });
-console.log(`Lux Lectio API — http://localhost:${port}/  (zones : ${Object.keys(zones).join(", ") || "aucune"})`);
+serveur.on("listening", () => {
+  console.log(`Lux Lectio — http://localhost:${port}/`);
+  console.log(`Zones chargées : ${Object.keys(zones).join(", ") || "aucune (LUXLECTIO_TEXTES non défini)"}`);
+  console.log(cles.length ? "Mode en ligne : les textes demandent une clé d'API." : "Mode local : textes ouverts, aucune clé à saisir.");
+});
