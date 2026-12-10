@@ -43,7 +43,6 @@ export const PRESETS: Record<string, CalendarOptions> = {
   // Monaco et Suisse : Saint-Sacrement le jeudi.
   mc: { epiphanyOnSunday: true, ascensionOnSunday: false, corpusChristiOnSunday: false },
   ch: { epiphanyOnSunday: true, ascensionOnSunday: false, corpusChristiOnSunday: false },
-  // Cameroun : à compléter à partir du calendrier propre de la CENC (l'AELF ne le publie pas).
 };
 
 export function resolveOptions(input?: string | Partial<CalendarOptions>): CalendarOptions {
