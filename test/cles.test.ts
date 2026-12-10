@@ -21,9 +21,17 @@ describe("clés des textes", () => {
     expect(cles("2026-11-22").principale).toBe("christ-roi-A");
     expect(cles("2026-12-13").principale).toBe("avent-dimanche-3-B");
   });
-  it("temps ordinaire : année paire ou impaire à la messe, pas à l'office", () => {
+  it("temps ordinaire : année paire ou impaire, à la messe comme à l'office", () => {
     expect(cles("2026-07-07").principale).toMatch(/^to-semaine-\d{2}-mardi-II$/);
-    expect(cles("2026-07-07", "office").principale).toMatch(/^to-semaine-\d{2}-mardi$/);
+    expect(cles("2026-07-07", "office").principale).toMatch(/^to-semaine-\d{2}-mardi-II$/);
+  });
+  it("office du 17 au 24 décembre : date et jour de la semaine", () => {
+    expect(cles("2026-12-18", "office").principale).toBe("avent-18-decembre-vendredi");
+  });
+  it("jours de janvier : avant l'Épiphanie par date, après par jour de la semaine", () => {
+    // Épiphanie 2026 en France : dimanche 4 janvier.
+    expect(cles("2026-01-03").principale).toBe("noel-3-janvier");
+    expect(cles("2026-01-06").principale).toBe("apres-epiphanie-mardi");
   });
   it("solennité : la férie n'est pas proposée", () => {
     const k = cles("2026-12-08");
@@ -68,5 +76,24 @@ describe("convertisseur AELF", () => {
     expect(rapport.conflits).toHaveLength(1);
     expect(JSON.stringify(textes[0]!.contenu)).toContain("nouvelle");
     expect(rapport.nonRegression.identiques).toBe(1);
+  });
+
+  it("mémoire à parties propres : oraison posée sur la férie, non-régression à 100 %", () => {
+    const office = (psaume: string, oraison: string) => ({ laudes: { psaume_1: psaume, oraison } });
+    const { textes, rapport } = convertir(
+      [
+        { date: "2024-01-13", contenu: office("ps samedi s1", "oraison samedi") },
+        { date: "2026-01-17", contenu: office("ps samedi s1", "Dieu qui as donné à saint Antoine") }, // mémoire
+        { date: "2023-01-13", contenu: office("ps vendredi s1", "oraison vendredi") },
+        { date: "2025-01-17", contenu: office("ps vendredi s1", "Dieu qui as donné à saint Antoine") }, // mémoire
+      ],
+      "laudes",
+      "fr",
+    );
+    const antoine = textes.find((t) => t.cle === "saint-anthony-abbot");
+    expect(antoine?.superposition).toBe(true);
+    expect(Object.keys(antoine?.champs ?? {})).toEqual(["oraison"]);
+    expect(rapport.memoiresEnSuperposition).toEqual(["saint-anthony-abbot"]);
+    expect(rapport.nonRegression.taux).toBe(100);
   });
 });

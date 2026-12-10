@@ -7,17 +7,9 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Ressource } from "../outils/convertir-aelf.js";
+import type { Ressource, TexteStocke } from "./composer.js";
 
-export interface TexteStocke {
-  cle: string;
-  ressource: Ressource;
-  source: string;
-  zone?: string;
-  /** Dates AELF d'origine : traçabilité, pas utilisées pour le choix. */
-  dates?: string[];
-  contenu: unknown;
-}
+export type { TexteStocke } from "./composer.js";
 
 export interface DepotTextes {
   a(ressource: Ressource, cle: string): boolean;

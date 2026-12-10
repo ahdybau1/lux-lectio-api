@@ -11,6 +11,9 @@
 import type { LiturgicalDay } from "./calendar.js";
 import type { Celebration } from "./types.js";
 import type { SeasonInfo } from "./season.js";
+import { movableDays } from "./movable.js";
+import { resolveCalendar } from "./calendars.js";
+import { toDay } from "./date.js";
 
 /** Messe : lectures du jour. Office : Liturgie des Heures (laudes, vêpres, etc.). */
 export type TypeTexte = "messe" | "office";
@@ -56,28 +59,35 @@ const SANS_CYCLE = new Set([
 ]);
 
 /** Clé du temporal d'un jour : dimanche ou férie, sans tenir compte des saints. */
-export function cleTemporal(info: SeasonInfo, type: TypeTexte): string {
+export function cleTemporal(info: SeasonInfo, type: TypeTexte, calendrier = "universal"): string {
   const jour = JOURS[info.weekday] ?? "dimanche";
+  // À l'office, les jours rangés par date prennent aussi les psaumes du jour de la semaine.
+  const office = type === "office" ? `-${jour}` : "";
   const dimanche = info.weekday === 0;
   const [, mm, jj] = info.date.split("-").map(Number) as [number, number, number];
   const w = info.week;
 
   switch (info.season) {
     case "advent":
-      if (!dimanche && mm === 12 && jj >= 17) return `avent-${jj}-decembre`;
+      if (!dimanche && mm === 12 && jj >= 17) return `avent-${jj}-decembre${office}`;
       return dimanche ? `avent-dimanche-${w}-${info.sundayCycle}` : `avent-semaine-${w}-${jour}`;
 
-    case "christmas":
+    case "christmas": {
       if (dimanche) return `noel-dimanche-${deux(jj)}-${MOIS[mm]}-${info.sundayCycle}`;
-      return `noel-${jj}-${MOIS[mm]}`;
+      if (mm === 1) {
+        // Après l'Épiphanie (fêtée un dimanche en France), les jours se nomment « lundi après l'Épiphanie »...
+        const options = resolveCalendar(calendrier).options;
+        const epiphanie = movableDays(Number(info.date.slice(0, 4)), options).epiphany;
+        if (toDay(info.date) > epiphanie) return `apres-epiphanie-${jour}${office}`;
+      }
+      return `noel-${jj}-${MOIS[mm]}${office}`;
+    }
 
     case "ordinary_time":
       if (dimanche) return `to-dimanche-${deux(w ?? 0)}-${info.sundayCycle}`;
-      // À la messe, les lectures de semaine changent selon l'année paire ou impaire ;
-      // à l'office, c'est la semaine du psautier qui compte.
-      return type === "messe"
-        ? `to-semaine-${deux(w ?? 0)}-${jour}-${info.weekdayCycle}`
-        : `to-semaine-${deux(w ?? 0)}-${jour}`;
+      // Messe et office de semaine changent selon l'année paire ou impaire
+      // (lectures de la messe ; à l'office, l'AELF alterne aussi certains éléments).
+      return `to-semaine-${deux(w ?? 0)}-${jour}-${info.weekdayCycle}`;
 
     case "lent":
       if (w === 0) return `careme-cendres-${jour}`;
@@ -95,10 +105,10 @@ export function cleTemporal(info: SeasonInfo, type: TypeTexte): string {
 }
 
 /** Clé d'une célébration donnée, un jour donné. */
-export function cleCelebration(c: Celebration, info: SeasonInfo, type: TypeTexte): string {
+export function cleCelebration(c: Celebration, info: SeasonInfo, type: TypeTexte, calendrier = "universal"): string {
   if (c.source === "temporal") {
     const nom = TEMPORAL_NOMME[c.id];
-    if (!nom) return cleTemporal(info, type);
+    if (!nom) return cleTemporal(info, type, calendrier);
     return SANS_CYCLE.has(c.id) ? nom : `${nom}-${info.sundayCycle}`;
   }
   if (c.id === "saturday_of_mary") return "samedi-vierge-marie";
@@ -119,9 +129,9 @@ export interface ClesDuJour {
 }
 
 export function clesDuJour(jour: LiturgicalDay, type: TypeTexte): ClesDuJour {
-  const temporal = cleTemporal(jour, type);
-  const principale = cleCelebration(jour.celebration, jour, type);
-  const autres = jour.options.map((c) => ({ celebration: c.id, nom: c.name, cle: cleCelebration(c, jour, type) }));
+  const temporal = cleTemporal(jour, type, jour.calendar);
+  const principale = cleCelebration(jour.celebration, jour, type, jour.calendar);
+  const autres = jour.options.map((c) => ({ celebration: c.id, nom: c.name, cle: cleCelebration(c, jour, type, jour.calendar) }));
   // Un jour de mémoire, la férie reste un choix possible (et inversement).
   if (principale !== temporal && jour.celebration.rank !== "solemnity" && jour.celebration.rank !== "triduum") {
     if (!autres.some((a) => a.cle === temporal)) autres.push({ celebration: "ferie", nom: "Férie", cle: temporal });

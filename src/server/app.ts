@@ -9,7 +9,8 @@ import { movableDates } from "../movable.js";
 import { CALENDARS, resolveCalendar } from "../calendars.js";
 import { fetchMassTexts, supportedLanguages, DEFAULT_SOURCES, type SourceSettings } from "../texts/registry.js";
 import { SourceError, type FetchLike, type MassTexts } from "../texts/types.js";
-import { clesDuJour, choisirCle } from "../cles.js";
+import { clesDuJour } from "../cles.js";
+import { composerTexte } from "../textes/composer.js";
 import { RESSOURCES, typeDeRessource, type Ressource } from "../outils/convertir-aelf.js";
 import type { DepotTextes } from "../textes/depot.js";
 import { pageDocumentation } from "./documentation.js";
@@ -122,15 +123,21 @@ export function createApp(config: AppConfig) {
     for (const r of demandees) {
       const type = typeDeRessource(r);
       const cles = clesDuJour(jour, type);
-      const dispo = (k: string) => depot?.a(r, k) ?? false;
-      const cle = choisirCle(cles, dispo);
+      const lire = (k: string) => depot?.lire(r, k) ?? null;
+      const texte = composerTexte(lire, cles);
       const autres = cles.autres.map((a) => ({
         celebration: a.celebration,
         nom: a.nom,
-        cle: choisirCle({ principale: a.cle, temporal: cles.temporal }, dispo),
+        cle: composerTexte(lire, { principale: a.cle, temporal: cles.temporal })?.cle ?? null,
       }));
-      const entree: Record<string, unknown> = { cle, cleCalculee: cles.principale, disponible: cle !== null, autres };
-      if (avecTextes && autorise && cle && depot) entree.texte = depot.lire(r, cle)?.contenu ?? null;
+      const entree: Record<string, unknown> = {
+        cle: texte?.cle ?? null,
+        cleCalculee: cles.principale,
+        surLaFerie: texte?.base ?? null,
+        disponible: texte !== null,
+        autres,
+      };
+      if (avecTextes && autorise && texte) entree.texte = texte.contenu;
       ressources[r] = entree;
     }
 
