@@ -57,7 +57,7 @@ node dist/outils/collecte/index.js --sortie "/c/Users/ahdybau/lux-lectio-donnees
 
 | Étape (`--seulement`) | Source | Ce qui est collecté |
 | --- | --- | --- |
-| `papes-vatican` | vatican.va | Tous les documents des papes de Léon XIII à Léon XIV, toutes rubriques (encycliques, exhortations, lettres, constitutions, motu proprio, bulles, homélies, audiences, Angélus, discours, messages, prières, voyages), et leur biographie officielle. Français d'abord, sinon latin, italien, anglais… |
+| `papes-vatican` | vatican.va | Les grands documents des papes de Léon XIII à Léon XIV : encycliques, exhortations apostoliques (dont post-synodales), constitutions apostoliques, lettres apostoliques, motu proprio, bulles ; leur biographie officielle ; leurs prières. Pas d'homélies, d'audiences ni de discours (sauf `--toutes-rubriques`). Français d'abord, sinon latin, italien, anglais… |
 | `conciles` | vatican.va, Wikipédia, Wikisource | Les 21 conciles œcuméniques : histoire, Vatican I et II complets, textes des autres conciles trouvés sur Wikisource (marqués « à vérifier ») |
 | `doctrine` | vatican.va | Documents du Dicastère pour la Doctrine de la Foi |
 | `papes` | Wikidata, Wikipédia, Commons, Wikisource | Les 267 papes : portrait, biographie, dates, écrits (Wikisource français et latin) |
