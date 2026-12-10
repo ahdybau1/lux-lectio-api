@@ -325,7 +325,7 @@ function argument(nom: string, defaut?: string): string | undefined {
  * Les dates mobiles (Épiphanie, Ascension, Saint-Sacrement) sont celles relevées dans l'archive ;
  * les saints propres de chaque pays restent à ajouter (le taux de non-régression montre l'écart).
  * Attention : la zone « afrique » de l'AELF est l'Afrique du Nord (Notre-Dame d'Afrique, saint Optat),
- * pas l'Afrique subsaharienne ni le Cameroun.
+ * pas l'Afrique subsaharienne. Le Cameroun utilise la zone « romain » (calendrier « cm »).
  */
 export const CALENDRIER_DE_ZONE: Record<string, string> = {
   france: "fr",

@@ -43,6 +43,8 @@ npm run build
 LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" LUXLECTIO_ZONE=france LUXLECTIO_OWNER_KEYS="remplace-par-une-cle-secrete" node dist/server/main.js
 ```
 
+Pour le Cameroun : `LUXLECTIO_ZONE=romain` (textes de la zone « romain » de l'AELF) et `?calendrier=cm` dans les requêtes.
+
 Puis ouvrir <http://localhost:8787/> : documentation et essai en direct.
 
 ## Routes
