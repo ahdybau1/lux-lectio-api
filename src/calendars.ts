@@ -28,9 +28,6 @@ export const CALENDARS: Record<string, CalendarDefinition> = {
   universal: { id: "universal", options: UNIVERSAL, proper: [] },
   fr: { id: "fr", options: PRESETS.fr as CalendarOptions, proper: [...PATRONS_OF_EUROPE] },
   "aelf-romain": { id: "aelf-romain", options: PRESETS["aelf-romain"] as CalendarOptions, proper: [] },
-  // Cameroun : même calendrier que la zone « romain » de l'AELF (décision du 10 décembre 2026).
-  // Les propres diocésains (patron, dédicace de la cathédrale) s'ajouteront depuis la console d'administration.
-  cm: { id: "cm", options: PRESETS["aelf-romain"] as CalendarOptions, proper: [] },
   "aelf-afrique": { id: "aelf-afrique", options: PRESETS["aelf-afrique"] as CalendarOptions, proper: [] },
   be: { id: "be", options: PRESETS.be as CalendarOptions, proper: [...PATRONS_OF_EUROPE] },
   ca: { id: "ca", options: PRESETS.ca as CalendarOptions, proper: [] },
