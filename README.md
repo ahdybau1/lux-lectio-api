@@ -4,39 +4,43 @@ Copyright (c) 2026 Ahoufack Dylanne Baudouin. Tous droits réservés.
 
 Moteur de calcul liturgique (rite romain, forme ordinaire) et API HTTP. Les textes liturgiques ne portent aucune date : chaque texte est rangé sous une **clé** qui décrit sa place dans l'année liturgique, et le moteur retrouve chaque jour la clé qui convient.
 
-## Démarrer (Windows)
+## Démarrer (Windows, terminal bash)
 
-```powershell
-cd C:\Users\ahdybau\lux-lectio-api
+```bash
+cd /c/Users/ahdybau
+git clone https://github.com/ahdybau1/lux-lectio-api.git
+cd /c/Users/ahdybau/lux-lectio-api
 npm install
 npm run build
 npm test
 ```
 
-### 1. Convertir l'archive AELF en textes par clé
+### 1. Convertir toute l'archive AELF (toutes les zones, une seule commande)
 
-```powershell
-cd C:\Users\ahdybau\lux-lectio-api
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
 npm run build
-node dist/outils/convertir-aelf.js --archive "C:\Users\ahdybau\Documents\Codex\2026-12-07\bo\outputs\AELF-France-prive" --sortie "C:\Users\ahdybau\lux-lectio-donnees\textes" --zone france --calendrier fr
+node dist/outils/convertir-aelf.js --archive "/c/Users/ahdybau/Documents/Codex/2026-12-07/bo/outputs/AELF-France-prive" --sortie "/c/Users/ahdybau/lux-lectio-donnees/textes"
 ```
 
-Le convertisseur écrit un fichier par clé (`messes/avent-semaine-2-jeudi.json`, `laudes/...`) et un rapport par ressource :
+Le convertisseur trouve seul les zones présentes (france, afrique, belgique, canada, luxembourg, monaco, romain, suisse) et écrit un dossier par zone : `textes/{zone}/{ressource}/{clé}.json`, avec un rapport par ressource et un `bilan.json` général. Option `--zone afrique` (ou `france,afrique`) pour n'en traiter qu'une partie.
 
-- `conflits` : clés pour lesquelles l'AELF a donné des textes différents selon les années (correction, forme longue ou brève). La version la plus récente est retenue ; les autres sont à relire dans la console d'administration ;
-- `memoiresSuivantLaFerie` : mémoires sans lectures propres, qui reprennent la férie ;
-- `nonRegression` : chaque date de l'archive est recalculée par la même règle que l'API et comparée au fichier AELF d'origine (objectif : 100 %).
+Chaque rapport contient :
 
-Les textes produits restent **hors du dépôt** (`donnees/` et `textes/` sont ignorés par Git) : ils sont sous droits.
+- `conflits` : clés pour lesquelles l'AELF a donné des textes différents selon les années (traduction, forme longue ou brève). La version la plus récente est retenue ; les autres sont à relire dans la console d'administration ;
+- `memoiresEnSuperposition` : célébrations qui ne remplacent que quelques parties de la férie (oraison, antiennes...) ;
+- `nonRegression` : chaque date de l'archive est recalculée par la même règle que l'API et comparée au fichier AELF d'origine, au total et par année.
+
+Seule la France a déjà son calendrier propre dans le moteur ; les autres zones utilisent le calendrier romain en attendant le leur, et leur taux montre l'écart à combler.
+
+Les textes produits restent **hors du dépôt** : ils sont sous droits.
 
 ### 2. Lancer l'API avec ces textes
 
-```powershell
-cd C:\Users\ahdybau\lux-lectio-api
-$env:LUXLECTIO_TEXTES = "C:\Users\ahdybau\lux-lectio-donnees\textes"
-$env:LUXLECTIO_OWNER_KEYS = "remplace-par-une-cle-secrete"
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
 npm run build
-node dist/server/main.js
+LUXLECTIO_TEXTES="/c/Users/ahdybau/lux-lectio-donnees/textes" LUXLECTIO_ZONE=france LUXLECTIO_OWNER_KEYS="remplace-par-une-cle-secrete" node dist/server/main.js
 ```
 
 Puis ouvrir <http://localhost:8787/> : documentation et essai en direct.

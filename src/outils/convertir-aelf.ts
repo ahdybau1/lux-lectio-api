@@ -320,26 +320,35 @@ function argument(nom: string, defaut?: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : defaut;
 }
 
-function principal(): void {
-  const archive = argument("archive");
-  const sortie = argument("sortie");
-  if (!archive || !sortie) {
-    console.error('Usage : node dist/outils/convertir-aelf.js --archive "<dossier>" --sortie "<dossier>" [--zone france] [--calendrier fr]');
-    process.exit(1);
-  }
-  const zone = argument("zone", "france")!;
-  const calendrier = argument("calendrier", "fr")!;
-  const du = argument("du", "0000-00-00")!;
-  const au = argument("au", "9999-99-99")!;
-  const ressources = (argument("ressources")?.split(",") ?? [...RESSOURCES]) as Ressource[];
+/**
+ * Calendrier du moteur utilisé pour chaque zone AELF.
+ * Seule la France a déjà son calendrier propre ; les autres zones utilisent le calendrier romain
+ * en attendant le leur (le taux de non-régression montre l'écart à combler).
+ */
+export const CALENDRIER_DE_ZONE: Record<string, string> = {
+  france: "fr",
+  romain: "universal",
+  afrique: "universal",
+  belgique: "universal",
+  canada: "universal",
+  luxembourg: "universal",
+  suisse: "universal",
+  monaco: "universal",
+};
 
+/** Zones présentes dans l'archive : dossiers qui contiennent au moins une ressource AELF. */
+function zonesDeLArchive(archive: string): string[] {
+  return readdirSync(archive, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && RESSOURCES.some((r) => existsSync(join(archive, d.name, r))))
+    .map((d) => d.name)
+    .sort();
+}
+
+function convertirZone(archive: string, sortie: string, zone: string, calendrier: string, ressources: Ressource[], du: string, au: string) {
   const bilan: Record<string, unknown>[] = [];
   for (const ressource of ressources) {
     const dossier = join(archive, zone, ressource);
-    if (!existsSync(dossier)) {
-      console.warn(`Absent : ${dossier}`);
-      continue;
-    }
+    if (!existsSync(dossier)) continue;
     const entrees: EntreeDatee[] = [];
     for (const nom of readdirSync(dossier).sort()) {
       const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(nom);
@@ -348,32 +357,60 @@ function principal(): void {
         const fichier = JSON.parse(readFileSync(join(dossier, nom), "utf8")) as Record<string, unknown>;
         entrees.push({ date: m[1]!, contenu: contenuDe(fichier), informations: fichier.informations as Record<string, unknown> | undefined });
       } catch {
-        console.warn(`Illisible : ${nom}`);
+        console.warn(`Illisible : ${zone}/${ressource}/${nom}`);
       }
     }
 
     const { textes, rapport } = convertir(entrees, ressource, calendrier, zone);
     const dossierSortie = join(sortie, ressource);
     mkdirSync(dossierSortie, { recursive: true });
-    for (const t of textes) {
-      writeFileSync(join(dossierSortie, `${t.cle}.json`), JSON.stringify(t, null, 2));
-    }
+    for (const t of textes) writeFileSync(join(dossierSortie, `${t.cle}.json`), JSON.stringify(t, null, 2));
     writeFileSync(join(sortie, `rapport-${ressource}.json`), JSON.stringify(rapport, null, 2));
     const ligne = {
+      zone,
       ressource,
       fichiers: rapport.fichiers,
       cles: rapport.cles,
       conflits: rapport.conflits.length,
       superpositions: rapport.memoiresEnSuperposition.length,
       incomplets: rapport.incomplets.length,
-      nonRegression: `${rapport.nonRegression.taux} %`,
-      nonRegression2026: `${rapport.nonRegression.parAnnee["2026"]?.taux ?? "-"} %`,
+      nonRegression: rapport.nonRegression.taux,
+      nonRegression2026: rapport.nonRegression.parAnnee["2026"]?.taux ?? null,
       erreurs: rapport.erreurs.length,
     };
     bilan.push(ligne);
-    console.log(`${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${ligne.conflits} conflits · non-régression ${ligne.nonRegression} (2026 : ${ligne.nonRegression2026})`);
+    console.log(
+      `${zone.padEnd(10)} ${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${String(ligne.conflits).padStart(3)} conflits · non-régression ${ligne.nonRegression} % (2026 : ${ligne.nonRegression2026 ?? "-"} %)`,
+    );
   }
   writeFileSync(join(sortie, "bilan.json"), JSON.stringify({ zone, calendrier, genere: new Date().toISOString(), bilan }, null, 2));
+  return bilan;
+}
+
+function principal(): void {
+  const archive = argument("archive");
+  const sortie = argument("sortie");
+  if (!archive || !sortie) {
+    console.error('Usage : node dist/outils/convertir-aelf.js --archive "<dossier>" --sortie "<dossier>" [--zone toutes|france|afrique...]');
+    process.exit(1);
+  }
+  const demande = argument("zone", "toutes")!;
+  const du = argument("du", "0000-00-00")!;
+  const au = argument("au", "9999-99-99")!;
+  const ressources = (argument("ressources")?.split(",") ?? [...RESSOURCES]) as Ressource[];
+  const zones = demande === "toutes" ? zonesDeLArchive(archive) : demande.split(",");
+  if (zones.length === 0) {
+    console.error(`Aucune zone trouvée dans ${archive}`);
+    process.exit(1);
+  }
+
+  const bilan: Record<string, unknown>[] = [];
+  for (const zone of zones) {
+    const calendrier = argument("calendrier") ?? CALENDRIER_DE_ZONE[zone] ?? "universal";
+    // Une zone par dossier : {sortie}/{zone}/{ressource}/{clé}.json
+    bilan.push(...convertirZone(archive, join(sortie, zone), zone, calendrier, ressources, du, au));
+  }
+  writeFileSync(join(sortie, "bilan.json"), JSON.stringify({ zones, genere: new Date().toISOString(), bilan }, null, 2));
 }
 
 if (process.argv[1] && /convertir-aelf\.(js|ts)$/.test(process.argv[1])) principal();
