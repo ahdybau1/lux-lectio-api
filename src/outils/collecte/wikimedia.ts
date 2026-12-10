@@ -45,12 +45,12 @@ export async function sparql(http: Http, requete: string): Promise<Record<string
 
 export const qid = (uri: string) => uri.replace(/^.*\//, "");
 
-export async function entites(http: Http, ids: string[]): Promise<Map<string, Entite>> {
+export async function entites(http: Http, ids: string[], sites = "frwiki|frwikisource|lawikisource"): Promise<Map<string, Entite>> {
   const res = new Map<string, Entite>();
   const lots: string[][] = [];
   for (let i = 0; i < ids.length; i += 50) lots.push(ids.slice(i, i + 50));
   await enParallele(lots, 2, async (lot, k) => {
-    const url = `${WD}?action=wbgetentities&format=json&ids=${lot.join("|")}&props=labels|descriptions|claims|sitelinks&languages=fr|it|es|en|la|de|nl|pt|pl&sitefilter=frwiki|frwikisource|lawikisource`;
+    const url = `${WD}?action=wbgetentities&format=json&ids=${lot.join("|")}&props=labels|descriptions|claims|sitelinks&languages=fr|it|es|en|la|de|nl|pt|pl&sitefilter=${sites}`;
     const r = await http.json<{ entities: Record<string, Entite> }>(url);
     for (const [id, e] of Object.entries(r?.entities ?? {})) res.set(id, e);
     if (k % 40 === 0) journal(`   Wikidata : ${Math.min((k + 1) * 50, ids.length)} / ${ids.length}`);

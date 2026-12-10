@@ -165,3 +165,30 @@ describe("collecte : exploration", () => {
     expect(existsSync(join(sortie, "saints/biographies/Q1.json"))).toBe(true);
   });
 });
+
+import { citationsDePage } from "../src/outils/collecte/citations.js";
+
+describe("collecte : citations (Wikiquote)", () => {
+  it("garde les citations de l'auteur avec référence, écarte les rapportées et celles sur lui", () => {
+    const html = `<div class="mw-parser-output">
+      <p>Augustin d'Hippone, évêque.</p>
+      <h2>Citations de saint Augustin</h2>
+      <h3>Les Confessions</h3>
+      <ul><li>« J'ai commencé tard à vous aimer, beauté si ancienne, beauté si nouvelle »
+        <ul><li>Les Confessions, livre X, chap. 27, éd. 1741, p. 82</li></ul></li>
+      <li>Une phrase sans référence qui ne doit pas être gardée.</li></ul>
+      <h3>Sermons</h3>
+      <div class="citation">Soyez ce que vous voyez, et recevez ce que vous êtes.</div>
+      <div class="ref">Sermon 272, Œuvres complètes, éd. Raulx, 1864, p. 379</div>
+      <h2>Citations rapportées de saint Augustin</h2>
+      <ul><li>Aime et fais ce que tu veux, dit-on qu'il a écrit.<ul><li>Source douteuse</li></ul></li></ul>
+      <h2>Citations sur saint Augustin</h2>
+      <ul><li>Un grand docteur de l'Église, selon un autre auteur.<ul><li>Un autre livre</li></ul></li></ul>
+    </div>`;
+    const c = citationsDePage(html);
+    expect(c).toEqual([
+      { texte: "J'ai commencé tard à vous aimer, beauté si ancienne, beauté si nouvelle", reference: "Les Confessions, livre X, chap. 27, éd. 1741, p. 82", oeuvre: "Les Confessions" },
+      { texte: "Soyez ce que vous voyez, et recevez ce que vous êtes.", reference: "Sermon 272, Œuvres complètes, éd. Raulx, 1864, p. 379", oeuvre: "Sermons" },
+    ]);
+  });
+});
