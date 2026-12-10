@@ -9,7 +9,8 @@ import { movableDates } from "../movable.js";
 import { CALENDARS, resolveCalendar } from "../calendars.js";
 import { fetchMassTexts, supportedLanguages, DEFAULT_SOURCES, type SourceSettings } from "../texts/registry.js";
 import { SourceError, type FetchLike, type MassTexts } from "../texts/types.js";
-import { clesDuJour } from "../cles.js";
+import { clesPourRessource } from "../cles.js";
+import { fromDay, toDay } from "../date.js";
 import { composerTexte } from "../textes/composer.js";
 import { RESSOURCES, typeDeRessource, type Ressource } from "../outils/convertir-aelf.js";
 import type { DepotTextes } from "../textes/depot.js";
@@ -121,8 +122,7 @@ export function createApp(config: AppConfig) {
 
     const ressources: Record<string, unknown> = {};
     for (const r of demandees) {
-      const type = typeDeRessource(r);
-      const cles = clesDuJour(jour, type);
+      const cles = clesPourRessource(jour, r, () => liturgicalDay(fromDay(toDay(date) + 1), calendrier));
       const lire = (k: string) => depot?.lire(r, k) ?? null;
       const texte = composerTexte(lire, cles);
       const autres = cles.autres.map((a) => ({

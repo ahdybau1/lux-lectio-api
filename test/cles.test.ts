@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { liturgicalDay } from "../src/calendar.js";
-import { clesDuJour } from "../src/cles.js";
+import { clesDuJour, clesPourRessource } from "../src/cles.js";
 import { convertir, empreinte } from "../src/outils/convertir-aelf.js";
 
 const cles = (date: string, type: "messe" | "office" = "messe") => clesDuJour(liturgicalDay(date, "fr"), type);
@@ -37,6 +37,19 @@ describe("clés des textes", () => {
     const k = cles("2026-12-08");
     expect(k.principale).toBe("saint-immaculate-conception");
     expect(k.autres.some((a) => a.celebration === "ferie")).toBe(false);
+  });
+});
+
+describe("offices du soir", () => {
+  const soir = (date: string, demain: string, r = "vepres") =>
+    clesPourRessource(liturgicalDay(date, "fr"), r, () => liturgicalDay(demain, "fr")).principale;
+  it("samedi soir : premières vêpres du dimanche", () => {
+    expect(soir("2026-12-12", "2026-12-13")).toBe("veille-avent-dimanche-3-B");
+    expect(soir("2026-12-12", "2026-12-13", "complies")).toBe("veille-avent-dimanche-3-B");
+  });
+  it("veille de solennité, et laudes inchangées", () => {
+    expect(soir("2026-12-07", "2026-12-08")).toBe("veille-saint-immaculate-conception");
+    expect(soir("2026-12-07", "2026-12-08", "laudes")).toBe("saint-ambrose");
   });
 });
 
