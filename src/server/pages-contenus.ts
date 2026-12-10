@@ -37,6 +37,12 @@ function biographie(b) {
   return (deja ? "" : "<h3>Biographie</h3>") + rendu(b.elements) +
     '<p class="credit">Texte : <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Wikipédia</a> — ' + esc(b.licence) + "</p>";
 }
+function blocCitations(liste, max) {
+  if (!liste || !liste.length) return "";
+  return "<h3>Citations</h3>" + liste.slice(0, max || 30).map((c) =>
+    '<figure class="citation"><blockquote>« ' + esc(c.texte).replace(/\\n/g, "<br>") + ' »</blockquote><figcaption>' + esc(c.reference) + "</figcaption></figure>").join("") +
+    '<p class="credit">Citations : <a href="' + esc(liste[0].source) + '" target="_blank" rel="noopener">Wikiquote</a> — ' + esc(liste[0].licence) + "</p>";
+}
 function message(zone, texte) { zone.innerHTML = '<p class="vide">' + esc(texte) + "</p>"; }
 const params = new URLSearchParams(location.search);
 function adresse(obj) {
@@ -60,6 +66,10 @@ const STYLES = `
 .pagination { display: flex; gap: 8px; align-items: center; margin: 16px 0; }
 .ligne-pape { display: flex; gap: 10px; align-items: center; }
 .ligne-pape .vignette { width: 32px; height: 32px; }
+.citation { margin: 0 0 18px; padding: 14px 18px; border-left: 3px solid #9A7B2F; background: #FBF7EE; border-radius: 0 10px 10px 0; }
+.citation blockquote { margin: 0; font-style: italic; font-size: 1.05em; }
+.citation figcaption { margin-top: 6px; font-size: 12px; color: #6b655c; }
+.citation-jour { margin-bottom: 18px; }
 .aVerifier { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: #f3e9d2; color: #7a5b12; }
 `;
 
@@ -138,9 +148,16 @@ export function pageSaints(): string {
     <select id="zone" aria-label="Zone"><option value="romain">Romain</option><option value="france">France</option><option value="afrique">Afrique</option><option value="belgique">Belgique</option><option value="canada">Canada</option><option value="luxembourg">Luxembourg</option><option value="monaco">Monaco</option><option value="suisse">Suisse</option></select>
     <input type="search" id="recherche" placeholder="Rechercher un saint" aria-label="Rechercher un saint" style="flex:1;min-width:200px">
   </div>
+  <div id="citation-jour" class="citation-jour"></div>
   <article class="lecture" id="texte"><p class="vide">Chargement…</p></article>
 </main>`;
   const script = `${OUTILS}
+async function citationDuJour() {
+  try {
+    const c = await api("/v1/citations/jour/" + $("date").value);
+    $("citation-jour").innerHTML = '<figure class="citation"><blockquote>« ' + esc(c.texte) + ' »</blockquote><figcaption><b>' + esc(c.auteurNom) + "</b> — " + esc(c.reference) + "</figcaption></figure>";
+  } catch { $("citation-jour").innerHTML = ""; }
+}
 const RANGS = { solemnity: "Solennité", feast: "Fête", obligatory_memorial: "Mémoire obligatoire", optional_memorial: "Mémoire facultative", commemoration: "Commémoraison" };
 $("date").value = params.get("date") || new Date().toISOString().slice(0, 10);
 $("zone").value = params.get("zone") || "romain";
@@ -166,6 +183,7 @@ async function saint(id) {
       '<p class="meta">' + esc([s.statut, dates, s.fetes.length ? "fêté le " + s.fetes.map(JOURS_MOIS).join(", ") : ""].filter(Boolean).join(" · ")) + "</p>" +
       (s.description ? "<p><i>" + esc(s.description) + "</i></p>" : "");
     h += s.biographie ? biographie(s.biographie) : '<p class="vide">Pas de biographie collectée pour ce saint.</p>';
+    h += blocCitations(s.citations, 40);
     if (s.ecrits && s.ecrits.length) {
       h += "<h3>Écrits</h3>" + s.ecrits.map((o) => '<p><a href="#" data-ecrit="' + esc(o.id) + '">' + esc(o.titre) + "</a></p>").join("");
     }
@@ -191,13 +209,14 @@ async function ecrit(id, oeuvre) {
 
 async function jour() {
   adresse({ date: $("date").value, zone: $("zone").value });
+  citationDuJour();
   const zone = $("texte");
   try {
     const j = await api("/v1/saints/jour/" + $("date").value + "?zone=" + $("zone").value);
     const d = new Date($("date").value + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     let h = "<h2>" + esc(d) + "</h2>";
     h += "<h3>Au calendrier liturgique</h3>";
-    h += j.liturgie.length ? j.liturgie.map((x) => '<div class="carte-saint"><b>' + esc(x.nom) + "</b><br>" + esc(RANGS[x.rang] || x.rang) + (x.empeche ? " · pas célébrée cette année (le jour liturgique l’emporte)" : "") + "</div>").join("") : '<p class="vide">Pas de saint au calendrier ce jour-là (férie).</p>';
+    h += j.liturgie.length ? j.liturgie.map((x) => '<div class="carte-saint"><div class="corps"><b>' + esc(x.nom) + "</b><br>" + esc(RANGS[x.rang] || x.rang) + (x.empeche ? " · pas célébrée cette année (le jour liturgique l’emporte)" : "") + "</div></div>").join("") : '<p class="vide">Pas de saint au calendrier ce jour-là (férie).</p>';
     h += "<h3>Autres saints fêtés ce jour</h3>";
     h += j.autres.length ? j.autres.map(fiche).join("") : '<p class="vide">Aucun.</p>';
     if (j.sourceAutres) h += '<p class="meta">Autres saints : ' + esc(j.sourceAutres) + "</p>";
@@ -389,13 +408,16 @@ async function pape(id, garder) {
       (p.description ? "<p><i>" + esc(p.description) + "</i></p>" : "");
     h += '<div class="puces" id="sections"><button data-v="bio" aria-pressed="' + (filtrePape.vue === "bio") + '">Biographie</button>' +
       (p.totalDocuments ? '<button data-v="docs" aria-pressed="' + (filtrePape.vue !== "bio" && filtrePape.vue !== "ecrits") + '">Documents (' + p.totalDocuments + ")</button>" : "") +
-      (p.ecrits.length ? '<button data-v="ecrits" aria-pressed="' + (filtrePape.vue === "ecrits") + '">Écrits (' + p.ecrits.length + ")</button>" : "") + "</div>";
+      (p.ecrits.length ? '<button data-v="ecrits" aria-pressed="' + (filtrePape.vue === "ecrits") + '">Écrits (' + p.ecrits.length + ")</button>" : "") +
+      (p.citations && p.citations.length ? '<button data-v="citations" aria-pressed="' + (filtrePape.vue === "citations") + '">Citations (' + p.citations.length + ")</button>" : "") + "</div>";
     const vue = filtrePape.vue || (p.totalDocuments ? "docs" : p.ecrits.length ? "ecrits" : "bio");
     if (vue === "bio") {
       if (p.biographie) h += biographie(p.biographie);
       if (p.biographieVatican && p.biographieVatican.elements) h += "<h3>Biographie officielle (Saint-Siège)</h3>" + rendu(p.biographieVatican.elements);
       if (!p.biographie && !p.biographieVatican) h += '<p class="vide">Pas de biographie collectée.</p>';
       h += credit(p.image);
+    } else if (vue === "citations") {
+      h += blocCitations(p.citations, 200);
     } else if (vue === "ecrits") {
       h += '<div class="liste-docs">' + p.ecrits.map((o) => '<p><a href="#" data-ecrit="' + esc(o.id) + '">' + esc(o.titre) + "</a><br><small>Wikisource · " + esc(o.langue) + "</small></p>").join("") + "</div>";
     } else {

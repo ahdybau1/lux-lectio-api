@@ -62,6 +62,7 @@ node dist/outils/collecte/index.js --sortie "/c/Users/ahdybau/lux-lectio-donnees
 | `doctrine` | vatican.va | Documents du Dicastère pour la Doctrine de la Foi |
 | `papes` | Wikidata, Wikipédia, Commons, Wikisource | Les 267 papes : portrait, biographie, dates, écrits (Wikisource français et latin) |
 | `saints` | Wikidata, Wikipédia, Commons, Wikisource | Tous les saints et bienheureux de l'Église catholique répertoriés : fête, dates, portrait, biographie, écrits |
+| `citations` | Wikiquote | Citations des saints et des papes, avec leur référence (œuvre, chapitre). Les citations « rapportées » ou « attribuées », souvent fausses, sont écartées |
 | `prieres` | vatican.va, Wikisource | Prières communes du Compendium, prières des papes, prières, litanies et hymnes de Wikisource |
 
 Options : `--seulement saints,papes`, `--papes leon-xiv,francois`, `--limite 50` (essai), `--sans-images`, `--sans-ecrits`, `--bavard`.
@@ -106,6 +107,7 @@ Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local). En ligne, ajouter `L
 | `GET /v1/conciles`, `/v1/conciles/{id}`, `/v1/conciles/{id}/{doc}` | Les 21 conciles, leur histoire, leurs textes |
 | `GET /v1/magistere/doctrine-foi`, `/v1/magistere/doctrine-foi/{id}` | Dicastère pour la Doctrine de la Foi |
 | `GET /v1/prieres?q=`, `/v1/prieres/{id}` | Prières (usuelles et collectées) |
+| `GET /v1/citations?auteur=&q=`, `/v1/citations/jour/{date}`, `/v1/citations/aleatoire` | Citations (celle du jour vient de préférence d'un saint fêté ce jour-là) |
 | `GET /media/images/{saints\|papes}/{fichier}` | Portraits |
 | `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
 | `GET /v1/jour/{date}?zone=romain&textes=0` | Idem sans les textes (clés seulement) |

@@ -191,6 +191,7 @@ export function routesContenus(app: Hono, options: Options) {
       pages: Math.max(1, Math.ceil(filtres.length / parPage)),
       documents: filtres.slice((page - 1) * parPage, page * parPage),
       ecrits: ecritsDe(`pape-${pape.id}`),
+      citations: citationsDe(pape.id),
     });
   });
 
@@ -287,7 +288,7 @@ export function routesContenus(app: Hono, options: Options) {
     const s = saints()?.saints.find((x) => x.id === c.req.param("id"));
     if (!s) return c.json({ error: "introuvable", message: "saint inconnu" }, 404);
     const biographie = ID.test(s.id) ? contenus?.lire(`saints/biographies/${s.id}.json`) ?? null : null;
-    return c.json({ ...avecPortrait(s), biographie, ecrits: ecritsDe(s.id) });
+    return c.json({ ...avecPortrait(s), biographie, ecrits: ecritsDe(s.id), citations: citationsDe(s.id) });
   });
 
   app.get("/v1/saints/:id/ecrits/:oeuvre", (c) => {
@@ -307,6 +308,45 @@ export function routesContenus(app: Hono, options: Options) {
     const liste = base.saints.filter((s) => (!q || sansAccent(s.nom).includes(q)) && (!statut || s.statut === statut));
     const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
     return c.json({ source: base.source, nombre: liste.length, total: base.saints.length, page, saints: liste.slice((page - 1) * 100, page * 100).map(avecPortrait) });
+  });
+
+  // --- Citations ----------------------------------------------------------
+  type Cit = { id: string; auteur: string; auteurNom: string; type: string; texte: string; reference: string; oeuvre?: string; source: string; licence: string };
+  const citations = () => contenus?.lire<{ source: string; citations: Cit[] }>("citations/citations.json") ?? null;
+  const citationsDe = (auteur: string) => citations()?.citations.filter((x) => x.auteur === auteur) ?? [];
+  /** Choix stable pour une date : la même citation toute la journée. */
+  const auHasard = <T>(liste: T[], graine: string): T | undefined => {
+    let h = 2166136261;
+    for (const ch of graine) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return liste[Math.abs(h) % Math.max(1, liste.length)];
+  };
+
+  app.get("/v1/citations", (c) => {
+    const base = citations();
+    if (!base) return c.json(absent("Citations"), 404);
+    const q = sansAccent(c.req.query("q") ?? "");
+    const auteur = c.req.query("auteur");
+    const liste = base.citations.filter((x) => (!auteur || x.auteur === auteur) && (!q || sansAccent(x.texte + " " + x.auteurNom).includes(q)));
+    const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+    return c.json({ source: base.source, nombre: liste.length, page, citations: liste.slice((page - 1) * 50, page * 50) });
+  });
+
+  app.get("/v1/citations/aleatoire", (c) => {
+    const base = citations();
+    if (!base?.citations.length) return c.json(absent("Citations"), 404);
+    return c.json(base.citations[Math.floor(Math.random() * base.citations.length)]);
+  });
+
+  app.get("/v1/citations/jour/:date", (c) => {
+    const date = c.req.param("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
+    const base = citations();
+    if (!base?.citations.length) return c.json(absent("Citations"), 404);
+    // De préférence un saint fêté ce jour-là ; sinon n'importe quel auteur.
+    const fetes = new Set(saints()?.parDate[date.slice(5)] ?? []);
+    const duJour = base.citations.filter((x) => fetes.has(x.auteur));
+    const choix = auHasard(duJour.length ? duJour : base.citations, date)!;
+    return c.json({ date, saintDuJour: duJour.length > 0, ...choix });
   });
 
   // --- Prières ------------------------------------------------------------
