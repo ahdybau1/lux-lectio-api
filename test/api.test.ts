@@ -105,10 +105,10 @@ describe("API v1 — jour et textes par clé", () => {
   const depot = new DepotMemoire([
     { cle: "avent-semaine-2-jeudi", ressource: "messes", source: "AELF", contenu: { messes: [{ nom: "Messe du jour", lectures: [] }] } },
   ]);
-  const app = createApp({ fetch: (async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" })) as FetchLike, ownerKeys: ["k"], depot });
+  const app = createApp({ fetch: (async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" })) as FetchLike, ownerKeys: ["k"], zones: { france: depot } });
 
   it("jour avec texte par défaut et autres textes", async () => {
-    const body = await (await app.request("/v1/jour/2026-12-10?calendrier=fr&ressources=messes")).json();
+    const body = await (await app.request("/v1/jour/2026-12-10?zone=france&ressources=messes")).json();
     expect(body.jour.couleurs).toEqual(["violet"]);
     expect(body.ressources.messes.cle).toBe("avent-semaine-2-jeudi");
     // Lorette n'a pas de lectures propres : la mémoire renvoie vers la férie.
@@ -117,12 +117,22 @@ describe("API v1 — jour et textes par clé", () => {
   });
 
   it("textes réservés aux clés d'API", async () => {
-    const sans = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&calendrier=fr")).json();
+    const sans = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&zone=france")).json();
     expect(sans.statutTextes).toBe("licence_requise");
-    const avec = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&calendrier=fr", { headers: { "x-api-key": "k" } })).json();
+    const avec = await (await app.request("/v1/jour/2026-12-10?ressources=messes&textes=1&zone=france", { headers: { "x-api-key": "k" } })).json();
     expect(avec.ressources.messes.texte.messes[0].nom).toBe("Messe du jour");
-    expect((await app.request("/v1/textes/messes/avent-semaine-2-jeudi")).status).toBe(401);
-    expect((await app.request("/v1/textes/messes/inconnue", { headers: { "x-api-key": "k" } })).status).toBe(404);
+    expect((await app.request("/v1/textes/messes/avent-semaine-2-jeudi?zone=france")).status).toBe(401);
+    expect((await app.request("/v1/textes/messes/inconnue?zone=france", { headers: { "x-api-key": "k" } })).status).toBe(404);
+  });
+
+  it("zones : calendrier choisi par la zone, zone inconnue refusée", async () => {
+    const zones = await (await app.request("/v1/zones")).json();
+    expect(zones.find((z: { zone: string }) => z.zone === "france")).toMatchObject({ calendrier: "fr", textes: true });
+    const canada = await (await app.request("/v1/jour/2026-05-17?zone=canada")).json();
+    expect(canada.jour.celebration).toBe("ascension"); // Ascension le dimanche au Canada
+    const france = await (await app.request("/v1/jour/2026-05-17?zone=france")).json();
+    expect(france.jour.celebration).not.toBe("ascension");
+    expect((await app.request("/v1/jour/2026-05-17?zone=mars")).status).toBe(400);
   });
 
   it("documentation à la racine", async () => {

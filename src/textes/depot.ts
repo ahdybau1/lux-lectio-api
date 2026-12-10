@@ -69,3 +69,17 @@ export class DepotDossier implements DepotTextes {
     return [...this.index.keys()];
   }
 }
+
+/**
+ * Charge toutes les zones d'un dossier produit par le convertisseur ({dossier}/{zone}/{ressource}/{clé}.json).
+ * Un dossier qui contient directement les ressources est chargé comme une seule zone (zoneParDefaut).
+ */
+export function chargerZones(dossier: string, zoneParDefaut = "romain"): Record<string, DepotTextes> {
+  if (!existsSync(dossier)) throw new Error(`Dossier de textes introuvable : ${dossier}`);
+  const entrees = readdirSync(dossier, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  const ressources = new Set(["messes", "lectures", "laudes", "tierce", "sexte", "none", "vepres", "complies"]);
+  if (entrees.some((n) => ressources.has(n))) return { [zoneParDefaut]: new DepotDossier(dossier) };
+  const zones: Record<string, DepotTextes> = {};
+  for (const z of entrees) zones[z] = new DepotDossier(join(dossier, z));
+  return zones;
+}

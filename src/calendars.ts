@@ -69,3 +69,20 @@ export function resolveCalendar(input?: string | Partial<CalendarOptions> | Cale
   if ("proper" in input && "options" in input) return input as CalendarDefinition;
   return { id: "custom", options: { ...UNIVERSAL, ...(input as Partial<CalendarOptions>) }, proper: [] };
 }
+
+/**
+ * Zones de l'AELF et calendrier du moteur pour chacune.
+ * Dates mobiles relevées dans l'archive AELF ; la zone « afrique » de l'AELF est l'Afrique du Nord.
+ */
+export const CALENDRIER_DE_ZONE: Record<string, string> = {
+  romain: "aelf-romain",
+  france: "fr",
+  afrique: "aelf-afrique",
+  belgique: "be",
+  canada: "ca",
+  luxembourg: "lu",
+  monaco: "mc",
+  suisse: "ch",
+};
+
+export const ZONES = Object.keys(CALENDRIER_DE_ZONE);

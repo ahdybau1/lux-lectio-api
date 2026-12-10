@@ -26,7 +26,7 @@ const ROUTES: { methode: string; chemin: string; resume: string; params?: [strin
     chemin: "/v1/jour/{date}",
     resume: "Le jour complet : célébration, couleur, temps, et pour la messe et chaque office la clé du texte par défaut et les autres textes possibles.",
     params: [
-      ["calendrier", "aelf-romain, fr, aelf-afrique, be, ca, lu, mc, ch"],
+      ["zone", "romain (défaut), france, afrique, belgique, canada, luxembourg, monaco, suisse : le calendrier suit la zone"],
       ["ressources", "messes,laudes,vepres… (défaut : toutes)"],
       ["textes", "1 pour joindre les textes (clé d'API requise)"],
     ],
@@ -34,12 +34,13 @@ const ROUTES: { methode: string; chemin: string; resume: string; params?: [strin
   {
     methode: "GET",
     chemin: "/v1/textes/{ressource}/{clé}",
-    resume: "Un texte rangé sous sa clé, sans année. Exemple : /v1/textes/messes/avent-semaine-2-jeudi. Clé d'API requise.",
+    resume: "Un texte rangé sous sa clé, sans année. Exemple : /v1/textes/messes/avent-semaine-2-jeudi?zone=romain. Clé d'API requise.",
   },
   { methode: "GET", chemin: "/v1/calendar/day/{date}", resume: "Jour liturgique calculé par le moteur (préséance, reports, mémoires au choix)." },
   { methode: "GET", chemin: "/v1/calendar/range?from=&to=", resume: "Jours d'une période (366 au plus)." },
   { methode: "GET", chemin: "/v1/calendar/year/{année}", resume: "Année civile complète." },
   { methode: "GET", chemin: "/v1/calendar/moveable/{année}", resume: "Dates mobiles : Cendres, Pâques, Ascension, Pentecôte, Avent…" },
+  { methode: "GET", chemin: "/v1/zones", resume: "Zones AELF, calendrier de chacune et présence des textes." },
   { methode: "GET", chemin: "/v1/calendars", resume: "Calendriers disponibles et leurs options." },
   { methode: "GET", chemin: "/v1/health", resume: "État du service et version du moteur." },
 ];
@@ -154,7 +155,7 @@ export function pageDocumentation(): string {
       <div class="haut" id="haut"></div>
       <form id="formulaire">
         <input type="date" id="date" aria-label="Date">
-        <select id="calendrier" aria-label="Calendrier"><option value="aelf-romain">Romain</option><option value="fr">France</option><option value="aelf-afrique">Afrique</option><option value="be">Belgique</option><option value="ca">Canada</option><option value="lu">Luxembourg</option><option value="mc">Monaco</option><option value="ch">Suisse</option></select>
+        <select id="zone" aria-label="Zone"><option value="romain">Romain</option><option value="france">France</option><option value="afrique">Afrique</option><option value="belgique">Belgique</option><option value="canada">Canada</option><option value="luxembourg">Luxembourg</option><option value="monaco">Monaco</option><option value="suisse">Suisse</option></select>
         <button type="submit">${icone(I.boussole)}Calculer le jour</button>
       </form>
       <div class="jour" id="resultat">
@@ -192,8 +193,8 @@ export function pageDocumentation(): string {
   champ.value = new Date().toISOString().slice(0, 10);
   async function calculer(e) {
     if (e) e.preventDefault();
-    const cal = document.getElementById("calendrier").value;
-    const res = await fetch("/v1/jour/" + champ.value + "?calendrier=" + cal + "&ressources=messes,laudes,vepres");
+    const zone = document.getElementById("zone").value;
+    const res = await fetch("/v1/jour/" + champ.value + "?zone=" + zone + "&ressources=messes,laudes,vepres");
     const j = await res.json();
     document.getElementById("resultat").style.display = "block";
     if (!res.ok) { document.getElementById("nom").textContent = j.message || "Erreur"; return; }
