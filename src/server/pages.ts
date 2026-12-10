@@ -42,10 +42,53 @@ const CSS_COMMUN = `
   .nav-haut a[aria-current="page"]{color:var(--encre);border-bottom-color:var(--liturgie)}
   .nav-haut a:hover{color:var(--encre)}
   code{font:500 13px/1.5 ui-monospace,Consolas,monospace;background:var(--liturgie-pale);color:var(--liturgie);padding:2px 6px;border-radius:6px}
+  .nav-haut{overflow-x:auto;scrollbar-width:none}
+  @media (max-width:1000px){.nav-haut a span{display:none}.nav-haut a{padding:0 12px}}
   @media (max-width:760px){.barre-haut{gap:12px;padding:0 14px}.marque b{display:none}}
+  /* Pages de contenu */
+  .page{max-width:1160px;margin:0 auto;padding:28px 24px 80px}
+  .page h1{font:600 38px/1.1 "Cormorant Garamond",serif;margin:0 0 6px}
+  .sous-titre{color:var(--secondaire);margin:0 0 20px}
+  .grille{display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:start}
+  .panneau{background:var(--carte);border:1px solid var(--filet);border-radius:18px;padding:14px;position:sticky;top:84px;max-height:calc(100vh - 110px);overflow:auto}
+  .panneau h2{font:700 11px Manrope;letter-spacing:.12em;text-transform:uppercase;color:var(--or);margin:12px 8px 6px}
+  .liste button,.liste a{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;min-height:40px;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--encre);font:500 14px Manrope;cursor:pointer;text-decoration:none}
+  .liste button:hover,.liste a:hover{background:var(--papier)}
+  .liste button[aria-current="true"]{background:var(--liturgie-pale);color:var(--liturgie);font-weight:700}
+  .liste small{color:var(--secondaire)}
+  .lecture{background:var(--carte);border:1px solid var(--filet);border-radius:22px;padding:26px 30px;font:400 17px/1.7 Literata,Georgia,serif;min-height:300px}
+  .lecture h2{font:600 30px/1.15 "Cormorant Garamond",serif;margin:0 0 4px}
+  .lecture h3{font:600 22px/1.2 "Cormorant Garamond",serif;margin:24px 0 6px;color:var(--liturgie)}
+  .lecture .meta{font:500 13px Manrope;color:var(--secondaire);margin:0 0 16px}
+  .lecture p{margin:0 0 12px}
+  .lecture .num{font:700 12px Manrope;color:var(--or);margin-right:6px}
+  .lecture sup{font:600 11px Manrope;color:var(--or);margin-right:3px}
+  .vide{color:var(--secondaire);font:500 15px Manrope}
+  .outils{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  .outils input,.outils select{height:44px;border:1px solid var(--filet);border-radius:22px;background:var(--carte);padding:0 16px;font:600 14px Manrope;color:var(--encre)}
+  .outils button,.bouton{height:44px;border:0;border-radius:22px;background:var(--encre);color:var(--papier);font:700 14px Manrope;padding:0 18px;cursor:pointer}
+  .onglets-page{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+  .onglets-page button{height:40px;border-radius:20px;border:1px solid var(--filet);background:var(--carte);font:600 13.5px Manrope;padding:0 16px;cursor:pointer;color:var(--encre)}
+  .onglets-page button[aria-selected="true"]{background:var(--liturgie);border-color:var(--liturgie);color:#fff}
+  .carte-saint{border-top:1px solid var(--filet);padding:14px 0}
+  .carte-saint b{font:600 20px "Cormorant Garamond",serif}
+  .deux-colonnes{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .deux-colonnes h3{margin-top:0}
+  @media (max-width:860px){.grille{grid-template-columns:1fr}.panneau{position:static;max-height:none}.deux-colonnes{grid-template-columns:1fr}.lecture{padding:20px 18px}}
 `;
 
-function cadre(titre: string, actif: "lire" | "doc", corps: string, styles: string, script = ""): string {
+export type Section = "lire" | "bible" | "saints" | "magistere" | "prieres" | "doc";
+
+const SECTIONS: { id: Section; lien: string; nom: string; icone: string }[] = [
+  { id: "lire", lien: "/", nom: "Aujourd'hui", icone: '<path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/>' },
+  { id: "bible", lien: "/bible", nom: "Bible", icone: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>' },
+  { id: "saints", lien: "/saints", nom: "Saints", icone: '<circle cx="12" cy="8" r="5"/><path d="M5 21a7 7 0 0 1 14 0"/>' },
+  { id: "magistere", lien: "/magistere", nom: "Magistère", icone: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>' },
+  { id: "prieres", lien: "/prieres", nom: "Prières", icone: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>' },
+  { id: "doc", lien: "/documentation", nom: "API", icone: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>' },
+];
+
+export function cadre(titre: string, actif: Section, corps: string, styles: string, script = ""): string {
   return `<!DOCTYPE html>
 <html lang="fr" data-liturgie="violet">
 <head>
@@ -60,8 +103,7 @@ ${POLICES}
 <header class="barre-haut">
   <a class="marque" href="/"><img src="${MONOGRAMME_PNG}" alt=""><b>Lux Lectio</b></a>
   <nav class="nav-haut" aria-label="Sections">
-    <a href="/" ${actif === "lire" ? 'aria-current="page"' : ""}>${icone(I.livre)}Lire le jour</a>
-    <a href="/documentation" ${actif === "doc" ? 'aria-current="page"' : ""}>${icone(I.code)}Documentation de l'API</a>
+    ${SECTIONS.map((x) => `<a href="${x.lien}" ${x.id === actif ? 'aria-current="page"' : ""}>${icone(x.icone)}<span>${x.nom}</span></a>`).join("")}
   </nav>
 </header>
 ${corps}

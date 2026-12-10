@@ -7,16 +7,25 @@
 
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { chargerZones } from "../textes/depot.js";
+import { ContenusDossier } from "../contenus/depot.js";
 
 const disabled = new Set((process.env.LUXLECTIO_DISABLE ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 
-const dossierTextes = process.env.LUXLECTIO_TEXTES;
-const zones = dossierTextes ? chargerZones(dossierTextes, process.env.LUXLECTIO_ZONE ?? "romain") : {};
+// Par défaut, les données sont dans ../lux-lectio-donnees (à côté du dossier du code) :
+// il suffit alors de lancer « npm start ».
+const donnees = process.env.LUXLECTIO_DONNEES ?? resolve("..", "lux-lectio-donnees");
+const dossierTextes = process.env.LUXLECTIO_TEXTES ?? join(donnees, "textes");
+const dossierContenus = process.env.LUXLECTIO_CONTENUS ?? join(donnees, "contenus");
+const zones = existsSync(dossierTextes) ? chargerZones(dossierTextes, process.env.LUXLECTIO_ZONE ?? "romain") : {};
+const contenus = existsSync(dossierContenus) ? new ContenusDossier(dossierContenus) : undefined;
 
 const cles = (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createApp({
   zones,
+  contenus,
   zoneParDefaut: process.env.LUXLECTIO_ZONE,
   fetch: (url) => fetch(url, { headers: { "User-Agent": "LuxLectio/0.2" } }),
   ownerKeys: cles,
@@ -38,6 +47,7 @@ serveur.on("error", (err: NodeJS.ErrnoException) => {
 });
 serveur.on("listening", () => {
   console.log(`Lux Lectio — http://localhost:${port}/`);
-  console.log(`Zones chargées : ${Object.keys(zones).join(", ") || "aucune (LUXLECTIO_TEXTES non défini)"}`);
+  console.log(`Textes liturgiques : ${Object.keys(zones).join(", ") || `aucun (dossier ${dossierTextes} introuvable)`}`);
+  console.log(`Bible, magistère, saints : ${contenus ? dossierContenus : `aucun (dossier ${dossierContenus} introuvable)`}`);
   console.log(cles.length ? "Mode en ligne : les textes demandent une clé d'API." : "Mode local : textes ouverts, aucune clé à saisir.");
 });
