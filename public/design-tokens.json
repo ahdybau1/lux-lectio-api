@@ -1,0 +1,192 @@
+{
+  "color": {
+    "white": "#FFFFFF",
+    "paper": "#F7F2E8",
+    "card": "#FFFDF8",
+    "ink": "#1C1A17",
+    "secondaryText": "#5E574C",
+    "divider": "#E3D9C6",
+    "antiqueGold": "#9A7B2F",
+    "lightGold": "#E8C77A",
+    "night": "#1B140E",
+    "slateBlue": "#E5EDF2",
+    "sage": "#E5EEE4",
+    "liturgical": {
+      "violet": "#5A2D6B",
+      "deepViolet": "#2A1733",
+      "paleViolet": "#EEE4F1",
+      "rose": "#C46A86",
+      "green": "#2E5E3E",
+      "red": "#9E1B1B",
+      "white": "#FFFFFF"
+    }
+  },
+  "theme": {
+    "white": {
+      "background": "#FFFFFF",
+      "card": "#FFFDF8",
+      "text": "#1C1A17"
+    },
+    "parchment": {
+      "background": "#F7F2E8",
+      "card": "#FFFDF8",
+      "text": "#1C1A17"
+    },
+    "night": {
+      "background": "#1B140E",
+      "card": "#292019",
+      "text": "#F7F2E8",
+      "secondaryText": "#D0C0AB"
+    },
+    "darkComparison": {
+      "background": "#14110E",
+      "card": "#1F1A15",
+      "text": "#EDE6D8",
+      "secondaryText": "#D0C0AB",
+      "gold": "#E8C77A",
+      "violet": "#9B7BB0"
+    }
+  },
+  "typography": {
+    "heading": "Cormorant Garamond",
+    "scripture": "Literata",
+    "ui": "Manrope",
+    "greek": "GFS Didot",
+    "sizePx": {
+      "heading": [
+        26,
+        30
+      ],
+      "section": [
+        20,
+        24
+      ],
+      "reading": [
+        16,
+        18
+      ],
+      "ui": [
+        13,
+        15
+      ],
+      "detail": [
+        11,
+        13
+      ]
+    },
+    "readingLineHeight": 1.62
+  },
+  "spacePx": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    40,
+    48
+  ],
+  "radiusPx": {
+    "card": 20,
+    "button": 16,
+    "modal": 26,
+    "adminCard": 12
+  },
+  "touchTargetPx": 44,
+  "iconStrokePx": 1.75,
+  "layout": {
+    "desktopSidePx": 240,
+    "tabletCompactSidePx": 80,
+    "readingColumnMaxPx": 680,
+    "desktopReadingPanelPx": 320
+  },
+  "components": {
+    "button": {
+      "primary": {
+        "background": "#5A2D6B",
+        "text": "#FFFFFF"
+      },
+      "strong": {
+        "background": "#1C1A17",
+        "text": "#FFFFFF"
+      },
+      "secondary": {
+        "background": "#FFFDF8",
+        "text": "#1C1A17",
+        "border": "#E3D9C6"
+      }
+    },
+    "selected": {
+      "background": "#EEE4F1",
+      "text": "#5A2D6B"
+    },
+    "inactive": {
+      "background": "#FFFDF8",
+      "text": "#5E574C"
+    }
+  },
+  "navigation": [
+    {
+      "label": "Aujourd’hui",
+      "icon": "calendar-days"
+    },
+    {
+      "label": "Bible",
+      "icon": "book-open"
+    },
+    {
+      "label": "Prier",
+      "icon": "hands-praying"
+    },
+    {
+      "label": "Écouter",
+      "icon": "headphones"
+    },
+    {
+      "label": "Moi",
+      "icon": "circle-user-round"
+    }
+  ],
+  "liturgicalLogo": {
+    "selector": "data-liturgie",
+    "default": "violet",
+    "variants": {
+      "violet": {
+        "base": "#5A2D6B",
+        "onDark": "#E7C7F2"
+      },
+      "blanc": {
+        "base": "#FFFDFA",
+        "onDark": "#FFFDFA"
+      },
+      "vert": {
+        "base": "#2E5E3E",
+        "onDark": "#A8E1AE"
+      },
+      "rouge": {
+        "base": "#9E1B1B",
+        "onDark": "#FFAEAB"
+      },
+      "rose": {
+        "base": "#A64B69",
+        "onDark": "#FFC0D5"
+      }
+    },
+    "neutral": {
+      "onLight": "#291B29",
+      "onDark": "#FFF7EE",
+      "onDarkWhiteCelebration": "#E1B865"
+    }
+  },
+  "referenceRendering": {
+    "paper": "#F8F2ED",
+    "card": "#FFFAF4",
+    "ink": "#221321",
+    "violet": "#5C1157",
+    "berry": "#842569",
+    "plum": "#360A33",
+    "divider": "#DFCBBD",
+    "antiqueGold": "#AB741D",
+    "lightGold": "#F0C667"
+  }
+}

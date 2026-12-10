@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest";
+import { liturgicalDay } from "../src/calendar.js";
+import { clesDuJour } from "../src/cles.js";
+import { convertir, empreinte } from "../src/outils/convertir-aelf.js";
+
+const cles = (date: string, type: "messe" | "office" = "messe") => clesDuJour(liturgicalDay(date, "fr"), type);
+
+describe("clés des textes", () => {
+  it("férie de l'Avent avec mémoire facultative", () => {
+    const k = cles("2026-12-10");
+    expect(k.principale).toBe("avent-semaine-2-jeudi");
+    expect(k.autres.map((a) => a.cle)).toContain("saint-our-lady-of-loreto");
+  });
+  it("la même férie a la même clé d'une année à l'autre", () => {
+    expect(cles("2025-12-11").principale).toBe(cles("2026-12-10").principale);
+  });
+  it("féries du 17 au 24 décembre rangées par date", () => {
+    expect(cles("2026-12-18").principale).toBe("avent-18-decembre");
+  });
+  it("dimanche avec l'année A, B, C", () => {
+    expect(cles("2026-11-22").principale).toBe("christ-roi-A");
+    expect(cles("2026-12-13").principale).toBe("avent-dimanche-3-B");
+  });
+  it("temps ordinaire : année paire ou impaire à la messe, pas à l'office", () => {
+    expect(cles("2026-07-07").principale).toMatch(/^to-semaine-\d{2}-mardi-II$/);
+    expect(cles("2026-07-07", "office").principale).toMatch(/^to-semaine-\d{2}-mardi$/);
+  });
+  it("solennité : la férie n'est pas proposée", () => {
+    const k = cles("2026-12-08");
+    expect(k.principale).toBe("saint-immaculate-conception");
+    expect(k.autres.some((a) => a.celebration === "ferie")).toBe(false);
+  });
+});
+
+describe("convertisseur AELF", () => {
+  const texte = (t: string) => ({ messes: [{ nom: "Messe du jour", lectures: [{ type: "evangile", ref: "Mt 1, 1", contenu: `<p>${t}</p>` }] }] });
+
+  it("la mise en forme ne crée pas de version différente", () => {
+    expect(empreinte(texte("Au commencement&nbsp;était le Verbe"))).toBe(empreinte(texte("Au  commencement était le Verbe")));
+    expect(empreinte(texte("J&eacute;sus"))).toBe(empreinte(texte("Jésus")));
+  });
+
+  it("regroupe par clé ; un jour de mémoire facultative garde la férie ; non-régression à 100 %", () => {
+    const { textes, rapport } = convertir(
+      [
+        { date: "2025-12-11", contenu: texte("férie jeudi 2") },
+        { date: "2026-12-10", contenu: texte("férie jeudi 2") }, // Lorette facultative
+        { date: "2025-12-10", contenu: texte("férie mercredi 2") }, // Lorette facultative
+        { date: "2026-12-09", contenu: texte("férie mercredi 2") },
+      ],
+      "messes",
+      "fr",
+    );
+    expect(textes.map((t) => t.cle).sort()).toEqual(["avent-semaine-2-jeudi", "avent-semaine-2-mercredi"]);
+    expect(rapport.conflits).toHaveLength(0);
+    expect(rapport.nonRegression.taux).toBe(100);
+  });
+
+  it("signale un vrai conflit et garde la version la plus récente", () => {
+    const { textes, rapport } = convertir(
+      [
+        { date: "2025-12-30", contenu: texte("ancienne traduction") },
+        { date: "2026-12-30", contenu: texte("nouvelle traduction") },
+      ],
+      "messes",
+      "fr",
+    );
+    expect(rapport.conflits).toHaveLength(1);
+    expect(JSON.stringify(textes[0]!.contenu)).toContain("nouvelle");
+    expect(rapport.nonRegression.identiques).toBe(1);
+  });
+});

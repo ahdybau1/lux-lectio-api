@@ -1,0 +1,28 @@
+{
+  "name": "lux-lectio-api",
+  "version": "0.3.0",
+  "description": "Lux Lectio — moteur liturgique et API (version française)",
+  "author": "Ahoufack Dylanne Baudouin",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server/main.js",
+    "convertir": "node dist/outils/convertir-aelf.js",
+    "dev": "npm run build && node dist/server/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.6.0",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.19"
+  }
+}
