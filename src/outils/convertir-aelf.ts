@@ -230,9 +230,8 @@ export function convertir(
     const comparables = liste.filter((o) => refFerie.has(o.temporal));
     let propres: string[];
     if (comparables.length === 0 || noms.includes("*")) {
-      // Férie inconnue : une partie est propre si elle ne change pas d'une année à l'autre.
-      propres = liste.length > 1 ? noms.filter((n) => liste.every((o) => o.champs.get(n) === ref.champs.get(n))) : noms;
-      if (noms.includes("*")) propres = noms;
+      // Férie jamais observée (ex. Ascension toujours un dimanche) : le texte est entièrement propre.
+      propres = noms;
     } else {
       // Une partie est propre quand elle diffère de la férie la plupart des années
       // (les traductions changent : on ne demande pas qu'elle soit identique chaque année).
@@ -244,6 +243,8 @@ export function convertir(
     }
     if (propres.length === 0) {
       suitLaFerie.push(cle);
+      // Aucun texte ne doit se perdre : une férie jamais vue ailleurs reçoit celui de ce jour.
+      for (const o of liste) if (!refFerie.has(o.temporal)) ajouter(o.temporal, o);
     } else if (propres.length === noms.length || comparables.length === 0) {
       for (const o of liste) ajouter(cle, o); // texte entièrement propre
     } else {
@@ -323,6 +324,22 @@ function argument(nom: string, defaut?: string): string | undefined {
 export { CALENDRIER_DE_ZONE } from "../calendars.js";
 import { CALENDRIER_DE_ZONE } from "../calendars.js";
 
+/** Années futures sur lesquelles on vérifie que chaque jour trouve un texte. */
+const COUVERTURE = { du: "2028-01-01", au: "2031-12-31" };
+
+/** Chaque jour des années à venir doit trouver un texte : sinon la clé calculée n'existe pas. */
+export function verifierCouverture(textes: TexteConverti[], ressource: Ressource, calendrier: string, du = COUVERTURE.du, au = COUVERTURE.au) {
+  const index = new Map(textes.map((t) => [t.cle, t]));
+  const sansTexte: { date: string; cle: string }[] = [];
+  for (let d = toDay(du); d <= toDay(au); d++) {
+    const date = fromDay(d);
+    const jour = liturgicalDay(date, calendrier);
+    const cles = clesPourRessource(jour, ressource, () => liturgicalDay(fromDay(d + 1), calendrier));
+    if (!composerTexte((c) => index.get(c) ?? null, cles)) sansTexte.push({ date, cle: cles.principale });
+  }
+  return { du, au, sansTexte };
+}
+
 /** Zones présentes dans l'archive : dossiers qui contiennent au moins une ressource AELF. */
 function zonesDeLArchive(archive: string): string[] {
   return readdirSync(archive, { withFileTypes: true })
@@ -349,12 +366,14 @@ function convertirZone(archive: string, sortie: string, zone: string, calendrier
     }
 
     const { textes, rapport } = convertir(entrees, ressource, calendrier, zone);
+    const couverture = verifierCouverture(textes, ressource, calendrier);
     const dossierSortie = join(sortie, ressource);
     mkdirSync(dossierSortie, { recursive: true });
     for (const t of textes) writeFileSync(join(dossierSortie, `${t.cle}.json`), JSON.stringify(t, null, 2));
-    writeFileSync(join(sortie, `rapport-${ressource}.json`), JSON.stringify(rapport, null, 2));
+    writeFileSync(join(sortie, `rapport-${ressource}.json`), JSON.stringify({ ...rapport, couverture }, null, 2));
     const ligne = {
       zone,
+      sansTexte: couverture.sansTexte.length,
       ressource,
       fichiers: rapport.fichiers,
       cles: rapport.cles,
@@ -367,7 +386,7 @@ function convertirZone(archive: string, sortie: string, zone: string, calendrier
     };
     bilan.push(ligne);
     console.log(
-      `${zone.padEnd(10)} ${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${String(ligne.conflits).padStart(3)} conflits · non-régression ${ligne.nonRegression} % (2026 : ${ligne.nonRegression2026 ?? "-"} %)`,
+      `${zone.padEnd(10)} ${ressource.padEnd(9)} ${String(ligne.fichiers).padStart(5)} fichiers -> ${String(ligne.cles).padStart(5)} clés · ${String(ligne.conflits).padStart(3)} conflits · non-régression ${ligne.nonRegression} % (2026 : ${ligne.nonRegression2026 ?? "-"} %) · ${ligne.sansTexte} jours sans texte ${COUVERTURE.du.slice(0, 4)}-${COUVERTURE.au.slice(0, 4)}`,
     );
   }
   writeFileSync(join(sortie, "bilan.json"), JSON.stringify({ zone, calendrier, genere: new Date().toISOString(), bilan }, null, 2));

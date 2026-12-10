@@ -109,4 +109,20 @@ describe("convertisseur AELF", () => {
     expect(rapport.memoiresEnSuperposition).toEqual(["saint-anthony-abbot"]);
     expect(rapport.nonRegression.taux).toBe(100);
   });
+
+  it("célébration dont la férie n'est jamais observée : texte gardé en entier, même si la traduction change", () => {
+    const messe = (t: string) => ({ messes: [{ nom: "Messe du jour", lectures: [{ type: "evangile", ref: "Mt 28", contenu: `<p>${t}</p>` }] }] });
+    // Canada : Ascension toujours au 7e dimanche de Pâques, année A en 2023 et 2026.
+    const { textes, rapport } = convertir(
+      [
+        { date: "2023-05-21", contenu: messe("ancienne traduction") },
+        { date: "2026-05-17", contenu: messe("nouvelle traduction") },
+      ],
+      "messes",
+      "ca",
+      "canada",
+    );
+    expect(textes.map((t) => t.cle)).toContain("ascension-A");
+    expect(rapport.nonRegression.identiques).toBe(1);
+  });
 });
