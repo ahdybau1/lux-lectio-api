@@ -45,7 +45,30 @@ node dist/outils/importer-contenus.js --sources "/c/Users/ahdybau/Documents/Code
 
 Bible AELF, Catéchisme (§ 1-2865), Compendium (598 questions), Code de droit canonique, 16 documents de Vatican II, documents des 12 derniers papes, fiches de saints. La liste des 267 papes et les prières sont dans le code.
 
-### 3. Lancer
+### 3. Collecter le reste sur Internet (saints, papes, conciles, prières, écrits)
+
+À lancer sur ton PC, qui a accès à Internet. La collecte est longue (plusieurs heures la première fois) ; si elle s'arrête, relancer la même commande : ce qui est déjà téléchargé est lu dans le cache (`lux-lectio-donnees/cache-collecte`).
+
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
+npm run build
+node dist/outils/collecte/index.js --sortie "/c/Users/ahdybau/lux-lectio-donnees/contenus"
+```
+
+| Étape (`--seulement`) | Source | Ce qui est collecté |
+| --- | --- | --- |
+| `papes-vatican` | vatican.va | Tous les documents des papes de Léon XIII à Léon XIV, toutes rubriques (encycliques, exhortations, lettres, constitutions, motu proprio, bulles, homélies, audiences, Angélus, discours, messages, prières, voyages), et leur biographie officielle. Français d'abord, sinon latin, italien, anglais… |
+| `conciles` | vatican.va, Wikipédia, Wikisource | Les 21 conciles œcuméniques : histoire, Vatican I et II complets, textes des autres conciles trouvés sur Wikisource (marqués « à vérifier ») |
+| `doctrine` | vatican.va | Documents du Dicastère pour la Doctrine de la Foi |
+| `papes` | Wikidata, Wikipédia, Commons, Wikisource | Les 267 papes : portrait, biographie, dates, écrits (Wikisource français et latin) |
+| `saints` | Wikidata, Wikipédia, Commons, Wikisource | Tous les saints et bienheureux de l'Église catholique répertoriés : fête, dates, portrait, biographie, écrits |
+| `prieres` | vatican.va, Wikisource | Prières communes du Compendium, prières des papes, prières, litanies et hymnes de Wikisource |
+
+Options : `--seulement saints,papes`, `--papes leon-xiv,francois`, `--limite 50` (essai), `--sans-images`, `--sans-ecrits`, `--bavard`.
+
+Droits : biographies Wikipédia sous CC BY-SA 4.0 (la source est affichée) ; images Commons avec auteur et licence de chaque fichier ; textes Wikisource du domaine public ; textes du Saint-Siège réservés aux clés d'API en ligne.
+
+### 4. Lancer
 
 ```bash
 cd /c/Users/ahdybau/lux-lectio-api
@@ -77,7 +100,13 @@ Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local). En ligne, ajouter `L
 | `GET /v1/magistere/vatican-ii`, `/v1/magistere/vatican-ii/{id}` | Documents du Concile |
 | `GET /v1/papes`, `/v1/papes/{id}`, `/v1/papes/{id}/documents/{doc}` | Les 267 papes, leurs documents |
 | `GET /v1/saints/jour/{date}?zone=`, `/v1/saints?q=` | Saints du jour, recherche |
-| `GET /v1/prieres`, `/v1/prieres/{id}` | Prières |
+| `GET /v1/papes/{id}?genre=&q=&page=` | Fiche, portrait, biographie, documents par rubrique, écrits |
+| `GET /v1/papes/{id}/ecrits/{oeuvre}` | Écrit d'un pape (Wikisource) |
+| `GET /v1/saints/{id}`, `/v1/saints/{id}/ecrits/{oeuvre}` | Fiche, portrait, biographie, écrits d'un saint |
+| `GET /v1/conciles`, `/v1/conciles/{id}`, `/v1/conciles/{id}/{doc}` | Les 21 conciles, leur histoire, leurs textes |
+| `GET /v1/magistere/doctrine-foi`, `/v1/magistere/doctrine-foi/{id}` | Dicastère pour la Doctrine de la Foi |
+| `GET /v1/prieres?q=`, `/v1/prieres/{id}` | Prières (usuelles et collectées) |
+| `GET /media/images/{saints\|papes}/{fichier}` | Portraits |
 | `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
 | `GET /v1/jour/{date}?zone=romain&textes=0` | Idem sans les textes (clés seulement) |
 | `GET /v1/textes/{ressource}/{clé}?zone=romain` | Un texte par sa clé (en-tête `x-api-key` requis) |

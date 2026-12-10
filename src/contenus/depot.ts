@@ -15,6 +15,8 @@ import { join, normalize } from "node:path";
 
 export interface LecteurContenus {
   lire<T = unknown>(chemin: string): T | null;
+  /** Fichier binaire (images). */
+  binaire?(chemin: string): Buffer | null;
 }
 
 /** Lit les fichiers JSON d'un dossier, avec un cache. Refuse tout chemin qui sortirait du dossier. */
@@ -31,6 +33,12 @@ export class ContenusDossier implements LecteurContenus {
     if (this.cache.size > 500) this.cache.clear();
     this.cache.set(propre, v);
     return v;
+  }
+  binaire(chemin: string): Buffer | null {
+    const propre = normalize(chemin).replace(/^(\.\.[/\\])+/, "");
+    if (propre.includes("..")) return null;
+    const p = join(this.racine, propre);
+    return existsSync(p) ? readFileSync(p) : null;
   }
 }
 

@@ -358,14 +358,17 @@ function argument(nom: string): string | undefined {
 }
 
 export function importer(sources: string, sortie: string, papes: { id: string; nom: string; dossierDocuments: string | null }[]) {
+  // Après une collecte (outils/collecte), les documents des papes et les saints collectés sont plus complets :
+  // l'import ne les remplace pas.
+  const collecte = existsSync(join(sortie, "bilan-collecte.json"));
   const bilan = {
     bible: importerBible(sources, sortie),
     catechisme: importerNumerote(sources, sortie, "catechisme-eglise-catholique", "catechisme", "Catéchisme de l'Église catholique", /^(\d{1,4})\s+(?=\S)/),
     compendium: importerNumerote(sources, sortie, "compendium-catechisme", "compendium", "Compendium du Catéchisme de l'Église catholique", /^(\d{1,3})\.\s+/, true),
     droitCanonique: importerNumerote(sources, sortie, "code-droit-canonique-1983", "droit-canonique", "Code de droit canonique (1983)", /^Can\.\s*(\d{1,4})\s*[-–—]\s*/),
     vaticanII: importerVatican2(sources, sortie),
-    papes: importerPapes(sources, sortie, papes),
-    saints: importerSaints(sources, sortie),
+    papes: collecte ? "gardés (collecte plus complète)" : importerPapes(sources, sortie, papes),
+    saints: collecte ? "gardés (collecte plus complète)" : importerSaints(sources, sortie),
   };
   ecrire(join(sortie, "bilan.json"), { genere: new Date().toISOString(), ...bilan });
   return bilan;
