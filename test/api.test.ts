@@ -48,6 +48,17 @@ describe("API v1", () => {
     expect(await (await app.request("/v1/calendar/year/2026")).json()).toHaveLength(365);
   });
 
+  it("chemins en français", async () => {
+    expect((await (await app.request("/v1/etat")).json()).status).toBe("ok");
+    expect((await (await app.request("/v1/calendrier/jour/2026-11-22?calendrier=fr")).json()).celebration.id).toBe("christ_the_king");
+    expect((await (await app.request("/v1/calendrier/dates-mobiles/2027?calendrier=it")).json()).easter).toBe("2027-03-28");
+    expect(await (await app.request("/v1/calendrier/annee/2026")).json()).toHaveLength(365);
+    expect(await (await app.request("/v1/calendrier/periode?du=2026-12-24&au=2026-12-26")).json()).toHaveLength(3);
+    expect((await app.request("/v1/calendrier/periode?du=2026-12-24")).status).toBe(400);
+    expect((await (await app.request("/v1/messe/2026-11-22")).json()).textStatus).toBe("license_required");
+    expect((await app.request("/v1/calendriers")).status).toBe(200);
+  });
+
   it("erreurs propres", async () => {
     expect((await app.request("/v1/calendar/day/22-11-2026")).status).toBe(400);
     expect((await app.request("/v1/calendar/day/2026-11-22?calendar=xx")).status).toBe(400);

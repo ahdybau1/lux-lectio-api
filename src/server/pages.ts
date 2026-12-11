@@ -450,11 +450,11 @@ const SUJETS: { chemin: string; titre: string; contenu: () => string }[] = [
 <p>Routes du moteur, sans texte.</p>
 <table><thead><tr><th>Route</th><th>Renvoie</th></tr></thead><tbody>
 <tr><td><code>/v1/zones</code></td><td>Zones, calendrier de chacune, textes chargés ou non</td></tr>
-<tr><td><code>/v1/calendar/day/{date}?calendar=fr</code></td><td>Jour liturgique calculé</td></tr>
-<tr><td><code>/v1/calendar/range?from=&amp;to=</code></td><td>Jours d'une période (366 au plus)</td></tr>
-<tr><td><code>/v1/calendar/year/{année}</code></td><td>Année civile complète</td></tr>
-<tr><td><code>/v1/calendar/moveable/{année}</code></td><td>Dates mobiles</td></tr>
-<tr><td><code>/v1/health</code></td><td>État du service</td></tr>
+<tr><td><code>/v1/calendrier/jour/{date}?calendrier=fr</code></td><td>Jour liturgique calculé</td></tr>
+<tr><td><code>/v1/calendrier/periode?du=&amp;au=</code></td><td>Jours d'une période (366 au plus)</td></tr>
+<tr><td><code>/v1/calendrier/annee/{année}</code></td><td>Année civile complète</td></tr>
+<tr><td><code>/v1/calendrier/dates-mobiles/{année}</code></td><td>Dates mobiles</td></tr>
+<tr><td><code>/v1/etat</code></td><td>État du service</td></tr>
 </tbody></table>`,
   },
   {

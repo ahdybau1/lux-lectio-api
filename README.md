@@ -140,12 +140,14 @@ Pour que la console montre le texte des versions en conflit, reconvertir l'archi
 | `GET /v1/jour/{date}?zone=romain` | Jour complet : célébration, couleur, temps ; pour la messe et chaque office, la clé du texte par défaut et les autres textes possibles |
 | `GET /v1/jour/{date}?zone=romain&textes=0` | Idem sans les textes (clés seulement) |
 | `GET /v1/textes/{ressource}/{clé}?zone=romain` | Un texte par sa clé (en-tête `x-api-key` requis) |
-| `GET /v1/calendar/day/{date}?calendar=fr` | Jour liturgique calculé par le moteur |
-| `GET /v1/calendar/range?from=&to=&calendar=` | Jours d'une période (366 au plus) |
-| `GET /v1/calendar/year/{année}?calendar=` | Année civile complète |
-| `GET /v1/calendar/moveable/{année}?calendar=` | Dates mobiles |
-| `GET /v1/calendars` | Calendriers disponibles |
-| `GET /v1/health` | État du service |
+| `GET /v1/calendrier/jour/{date}?calendrier=fr` | Jour liturgique calculé par le moteur |
+| `GET /v1/calendrier/periode?du=&au=&calendrier=` | Jours d'une période (366 au plus) |
+| `GET /v1/calendrier/annee/{année}?calendrier=` | Année civile complète |
+| `GET /v1/calendrier/dates-mobiles/{année}?calendrier=` | Dates mobiles |
+| `GET /v1/calendriers` | Calendriers disponibles |
+| `GET /v1/etat` | État du service |
+
+Les anciens chemins anglais (`/v1/calendar/…`, `/v1/mass/…`, `/v1/health`) restent acceptés.
 
 Ressources : `messes`, `lectures` (office des lectures), `laudes`, `tierce`, `sexte`, `none`, `vepres`, `complies`.
 
