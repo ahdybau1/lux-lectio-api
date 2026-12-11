@@ -36,7 +36,14 @@ admin.$DOMAINE {
 	request_body {
 		max_size 16MB
 	}
-	reverse_proxy 127.0.0.1:3001
+	# Images des saints et des papes : servies par l'API, sous l'adresse de la console.
+	@media path /media/*
+	handle @media {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
 }
 
 $DOMAINE {
