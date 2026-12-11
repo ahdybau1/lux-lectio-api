@@ -54,10 +54,12 @@ async function prieresWikisource(http: Http): Promise<PriereCollectee[]> {
   for (const c of CATEGORIES_PRIERES) for (const t of await pagesDeCategorie(http, "fr", c, 2)) titres.add(t);
   const res: PriereCollectee[] = [];
   for (const t of titres) {
-    const o = await oeuvreWikisource(http, "fr", t, "", 40);
+    // Livres entiers rangés dans ces catégories (psautiers, catéchismes, recueils) : ce ne sont pas des prières.
+    if (/psaumes|psautier|catéchisme|catechisme|recueil|livre d|bréviaire|missel|œuvres|oeuvres/i.test(t)) continue;
+    const o = await oeuvreWikisource(http, "fr", t, "", 0);
     if (!o) continue;
     const textes = o.elements.filter((e) => e.type === "paragraphe").map((e) => e.texte);
-    if (textes.length === 0) continue;
+    if (textes.length === 0 || textes.length > 80 || textes.join("").length > 40000) continue;
     res.push({ id: `ws-${slug(t)}`, titre: o.titre, categorie: "Prières, litanies et hymnes (Wikisource)", francais: textes, source: "Wikisource", url: o.url, droits: o.droits });
   }
   journal(`Wikisource — prières, litanies, hymnes : ${res.length}`);
