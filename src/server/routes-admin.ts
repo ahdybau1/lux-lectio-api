@@ -195,7 +195,7 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
     const filtre = c.req.query("filtre");
     const liste = cles
       .map((cle) => ({ cle, correction: parCle.get(cle)?.statut ?? null, superposition: false }))
-      .filter((x) => (filtre === "corriges" ? x.correction === "valide" : filtre === "brouillons" ? x.correction === "brouillon" : true));
+      .filter((x) => (filtre === "corriges" ? x.correction === "valide" : filtre === "brouillons" ? x.correction === "brouillon" : filtre === "masques" ? x.correction === "masque" : true));
     const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
     return c.json({ zone, ressource, nombre: liste.length, page, pages: Math.max(1, Math.ceil(liste.length / 100)), textes: liste.slice((page - 1) * 100, page * 100) });
   });
