@@ -59,7 +59,7 @@ function nettoyerDonnees(type: TypeEditable, brut: Record<string, unknown>): { d
     else if (v === null || v === undefined) continue;
     else {
       const t = String(v);
-      if (t.length > 100000) return { erreur: `Champ « ${k} » trop long.` };
+      if (t.length > (["texte", "biographieTexte", "histoireTexte"].includes(k) ? 3_000_000 : 20_000)) return { erreur: `Champ « ${k} » trop long.` };
       if (k === "imageUrl" && t && !/^https:\/\//.test(t)) return { erreur: "L'adresse de l'image doit commencer par https://" };
       d[k] = t;
     }
@@ -395,7 +395,9 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
     const doc = o.edites.document(collection, id);
     if (!fiche && !surcharge) return c.json({ error: "introuvable", message: "document inconnu" }, 404);
     const elements = (doc?.elements as { type: string; numero?: string; texte: string }[] | undefined) ?? [];
-    return c.json({ collection, id, fiche, surcharge, nombreElements: elements.length, apercu: elements.slice(0, 40), source: doc?.source ?? null, droits: doc?.droits ?? null });
+    // Texte complet, dans le format de saisie de la console (« # Titre », « 12. Paragraphe »).
+    const texte = elements.map((e) => (e.type === "titre" ? `# ${e.texte}` : e.numero ? `${e.numero}. ${e.texte}` : e.texte)).join("\n\n");
+    return c.json({ collection, id, fiche, surcharge, nombreElements: elements.length, apercu: elements.slice(0, 40), texte, source: doc?.source ?? null, droits: doc?.droits ?? null });
   });
 
   const ecrireDocument = async (c: Context, collection: string, id: string, nouveau: boolean) => {

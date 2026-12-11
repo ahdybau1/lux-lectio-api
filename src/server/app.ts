@@ -64,47 +64,50 @@ export function createApp(config: AppConfig) {
     return id;
   };
 
-  app.get("/v1/health", (c) => c.json({ status: "ok", engine: ENGINE_VERSION }));
+  app.on("GET", ["/v1/etat", "/v1/health"], (c) => c.json({ status: "ok", engine: ENGINE_VERSION }));
 
-  app.get("/v1/calendars", (c) =>
+  app.on("GET", ["/v1/calendriers", "/v1/calendars"], (c) =>
     c.json(Object.values(CALENDARS).map((cal) => ({ id: cal.id, options: cal.options, properCount: cal.proper.length }))),
   );
 
-  app.get("/v1/calendar/day/:date", (c) => {
+  // Routes en français ; les anciens chemins anglais restent acceptés.
+  const calQ = (c: { req: { query: (k: string) => string | undefined } }) => calendarParam(c.req.query("calendrier") ?? c.req.query("calendar"));
+
+  app.on("GET", ["/v1/calendrier/jour/:date", "/v1/calendar/day/:date"], (c) => {
     const date = c.req.param("date");
     if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json(liturgicalDay(date, calendarParam(c.req.query("calendar"))));
+    return c.json(liturgicalDay(date, calQ(c)));
   });
 
-  app.get("/v1/calendar/range", (c) => {
-    const from = c.req.query("from");
-    const to = c.req.query("to");
-    if (!from || !to) return c.json({ error: "bad_request", message: "paramètres from et to obligatoires" }, 400);
+  app.on("GET", ["/v1/calendrier/periode", "/v1/calendar/range"], (c) => {
+    const from = c.req.query("du") ?? c.req.query("from");
+    const to = c.req.query("au") ?? c.req.query("to");
+    if (!from || !to) return c.json({ error: "bad_request", message: "paramètres du et au obligatoires (AAAA-MM-JJ)" }, 400);
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json(liturgicalRange(from, to, calendarParam(c.req.query("calendar"))));
+    return c.json(liturgicalRange(from, to, calQ(c)));
   });
 
-  app.get("/v1/calendar/year/:year", (c) => {
+  app.on("GET", ["/v1/calendrier/annee/:year", "/v1/calendar/year/:year"], (c) => {
     const year = Number(c.req.param("year"));
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json([...yearCalendar(year, calendarParam(c.req.query("calendar"))).values()]);
+    return c.json([...yearCalendar(year, calQ(c)).values()]);
   });
 
-  app.get("/v1/calendar/moveable/:year", (c) => {
+  app.on("GET", ["/v1/calendrier/dates-mobiles/:year", "/v1/calendar/moveable/:year"], (c) => {
     const year = Number(c.req.param("year"));
-    const cal = resolveCalendar(calendarParam(c.req.query("calendar")));
+    const cal = resolveCalendar(calQ(c));
     c.header("Cache-Control", "public, max-age=86400");
     return c.json(movableDates(year, cal.options));
   });
 
-  app.get("/v1/languages", (c) => c.json(supportedLanguages(sources)));
+  app.on("GET", ["/v1/langues", "/v1/languages"], (c) => c.json(supportedLanguages(sources)));
 
-  app.get("/v1/mass/:date", async (c) => {
+  app.on("GET", ["/v1/messe/:date", "/v1/mass/:date"], async (c) => {
     const date = c.req.param("date");
     if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
-    const lang = c.req.query("lang") ?? "fr";
-    const calendar = calendarParam(c.req.query("calendar"));
+    const lang = c.req.query("langue") ?? c.req.query("lang") ?? "fr";
+    const calendar = calQ(c);
     const day = liturgicalDay(date, calendar);
 
     const key = c.req.header("x-api-key");

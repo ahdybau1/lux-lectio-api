@@ -31,6 +31,14 @@ else
   echo "LUXLECTIO_ADMIN_KEY=$CLE" >> "$ADMIN/.env.local"
 fi
 
+# Réglages Supabase (adresse et clé publique) : ajoutés s'ils manquent dans un ancien .env.local.
+for VAR in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+  if ! grep -q "^$VAR=" "$ADMIN/.env.local"; then
+    grep "^$VAR=" "$ADMIN/.env.example" >> "$ADMIN/.env.local"
+    echo "== $VAR ajouté à $ADMIN/.env.local"
+  fi
+done
+
 echo "== Compilation de l'API"
 (cd "$API" && npm install --no-fund --no-audit && npm run build)
 echo "== Compilation de la console"
