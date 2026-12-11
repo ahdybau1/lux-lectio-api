@@ -11,6 +11,8 @@ for depot in lux-lectio-api lux-lectio-admin; do
   sudo -u "$UTIL" git -C "$RACINE/$depot" pull -q --ff-only
 done
 cd "$RACINE/lux-lectio-api" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --loglevel=error && sudo -u "$UTIL" -E npm run build
+# La console a besoin de ses réglages pendant la compilation.
+set -a; . /etc/luxlectio/console.env; set +a
 cd "$RACINE/lux-lectio-admin" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --loglevel=error && sudo -u "$UTIL" -E npx next build
 install -m 755 "$RACINE/lux-lectio-api/deploy/mettre-a-jour.sh" /usr/local/bin/luxlectio-mettre-a-jour
 systemctl restart luxlectio-api luxlectio-console 2>/dev/null || true
