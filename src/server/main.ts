@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chargerZones } from "../textes/depot.js";
 import { ContenusDossier } from "../contenus/depot.js";
+import { Corrections } from "../textes/corrections.js";
 
 const disabled = new Set((process.env.LUXLECTIO_DISABLE ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 
@@ -22,6 +23,8 @@ const dossierContenus = process.env.LUXLECTIO_CONTENUS ?? join(donnees, "contenu
 const zones = existsSync(dossierTextes) ? chargerZones(dossierTextes, process.env.LUXLECTIO_ZONE ?? "romain") : {};
 const contenus = existsSync(dossierContenus) ? new ContenusDossier(dossierContenus) : undefined;
 
+const dossierCorrections = process.env.LUXLECTIO_CORRECTIONS ?? join(donnees, "corrections");
+const cleAdmin = process.env.LUXLECTIO_ADMIN_KEY?.trim() || undefined;
 const cles = (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createApp({
   zones,
@@ -29,6 +32,9 @@ const app = createApp({
   zoneParDefaut: process.env.LUXLECTIO_ZONE,
   fetch: (url) => fetch(url, { headers: { "User-Agent": "LuxLectio/0.2" } }),
   ownerKeys: cles,
+  cleAdmin,
+  dossierTextes,
+  corrections: new Corrections(dossierCorrections),
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
     aelfZone: process.env.AELF_ZONE ?? "france",
@@ -49,5 +55,6 @@ serveur.on("listening", () => {
   console.log(`Lux Lectio — http://localhost:${port}/`);
   console.log(`Textes liturgiques : ${Object.keys(zones).join(", ") || `aucun (dossier ${dossierTextes} introuvable)`}`);
   console.log(`Bible, magistère, saints : ${contenus ? dossierContenus : `aucun (dossier ${dossierContenus} introuvable)`}`);
+  console.log(cleAdmin ? `Console d'administration : activée (corrections dans ${dossierCorrections})` : "Console d'administration : désactivée (LUXLECTIO_ADMIN_KEY non définie)");
   console.log(cles.length ? "Mode en ligne : les textes demandent une clé d'API." : "Mode local : textes ouverts, aucune clé à saisir.");
 });

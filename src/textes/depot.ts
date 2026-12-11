@@ -35,6 +35,9 @@ export class DepotMemoire implements DepotTextes {
   ressources(): Ressource[] {
     return [...new Set([...this.textes.values()].map((t) => t.ressource))];
   }
+  cles(ressource: Ressource): string[] {
+    return [...this.textes.values()].filter((t) => t.ressource === ressource).map((t) => t.cle).sort();
+  }
 }
 
 /** Dépôt sur disque : l'index des clés est lu une fois, les textes à la demande. */
@@ -67,6 +70,9 @@ export class DepotDossier implements DepotTextes {
   }
   ressources(): Ressource[] {
     return [...this.index.keys()];
+  }
+  cles(ressource: Ressource): string[] {
+    return [...(this.index.get(ressource) ?? [])].sort();
   }
 }
 
