@@ -308,7 +308,15 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
     const f = ficheType(type, id);
     const surcharge = o.surcharges?.lire(type, id) ?? null;
     if (!f.collecte && !surcharge) return c.json({ error: "introuvable", message: "fiche inconnue" }, 404);
-    return c.json({ type, id, ...f, surcharge, champs: CHAMPS[type] });
+    // Biographie actuellement servie (collectée ou écrite dans la console), pour pré-remplir le formulaire.
+    let biographie: unknown = null;
+    let biographieVatican: unknown = null;
+    if (type === "saints" && f.fiche) biographie = o.edites!.biographieSaint(f.fiche as Parameters<NonNullable<typeof o.edites>["biographieSaint"]>[0]);
+    if (type === "papes" && f.fiche) {
+      biographie = (f.fiche as { biographie?: unknown }).biographie ?? null;
+      biographieVatican = (f.fiche as { biographieVatican?: unknown }).biographieVatican ?? null;
+    }
+    return c.json({ type, id, ...f, surcharge, champs: CHAMPS[type], biographie, biographieVatican });
   });
 
   app.post("/v1/admin/contenus/:type", async (c) => {
