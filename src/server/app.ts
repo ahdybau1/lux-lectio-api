@@ -18,6 +18,7 @@ import type { DepotTextes } from "../textes/depot.js";
 import { pageDocumentation, pageLecteur } from "./pages.js";
 import { pageBible, pageMagistere, pagePrieres, pageSaints } from "./pages-contenus.js";
 import { routesContenus } from "./routes-contenus.js";
+import { routesAssistant, type OptionsAssistant } from "./routes-assistant.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { Corrections, DepotCorrige } from "../textes/corrections.js";
 import { Surcharges } from "../contenus/surcharges.js";
@@ -51,6 +52,8 @@ export interface AppConfig {
   limiteParMinute?: number;
   /** Textes sous droits ouverts à tous (autorisation de diffusion obtenue), clé ou non. */
   textesPublics?: boolean;
+  /** Assistant Lumen (clé du modèle côté serveur). */
+  assistant?: OptionsAssistant;
   /** Gestion du serveur depuis la console (import des données, mise à jour). */
   serveur?: OptionsServeur;
 }
@@ -66,7 +69,7 @@ export function createApp(config: AppConfig) {
   // Navigateurs (application web, Flutter web) : routes publiques seulement, jamais l'administration.
   const corsPublic = cors({
     origin: config.origines && config.origines.length && !config.origines.includes("*") ? config.origines : "*",
-    allowMethods: ["GET", "OPTIONS"],
+    allowMethods: ["GET", "POST", "OPTIONS"],
     allowHeaders: ["x-api-key", "content-type"],
     exposeHeaders: ["x-limite-restante"],
     maxAge: 86400,
@@ -284,6 +287,7 @@ export function createApp(config: AppConfig) {
 
   const edites = new ContenusEdites(config.contenus, config.surcharges);
   routesContenus(app, { contenus: config.contenus, edites, autorise: proprietaire });
+  routesAssistant(app, config.assistant ?? {});
   routesAdmin(app, {
     edites,
     surcharges: config.surcharges,
