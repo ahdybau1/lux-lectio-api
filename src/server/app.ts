@@ -75,6 +75,7 @@ export function createApp(config: AppConfig) {
     maxAge: 86400,
   });
   app.use("/v1/*", async (c, next) => (c.req.path.startsWith("/v1/admin") ? next() : corsPublic(c, next)));
+  app.use("/media/*", corsPublic);
 
   // Limite de débit (fenêtre d'une minute), pour un serveur en ligne.
   const limite = config.limiteParMinute ?? 0;
