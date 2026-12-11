@@ -89,6 +89,23 @@ Le serveur trouve seul `../lux-lectio-donnees/textes` et `../lux-lectio-donnees/
 
 Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local). En ligne, ajouter `LUXLECTIO_OWNER_KEYS="cle1,cle2"` : les textes sous droits (AELF, Saint-Siège) ne sont servis qu'avec l'en-tête `x-api-key`.
 
+## Console d'administration (API)
+
+Activée seulement si `LUXLECTIO_ADMIN_KEY` est définie (en-tête `x-admin-key`). Les corrections sont rangées dans `lux-lectio-donnees/corrections/{zone}/{ressource}/{clé}.json` ; une correction validée remplace le texte AELF, un brouillon ne change rien ; chaque action est inscrite dans `corrections/journal.jsonl`.
+
+| Route | Rôle |
+| --- | --- |
+| `GET /v1/admin/etat` | Chiffres du tableau de bord, dernières actions |
+| `GET /v1/admin/conflits?zone=&statut=ouverts` | Conflits AELF (versions différentes d'un même texte) |
+| `GET /v1/admin/conflits/{zone}/{ressource}/{clé}` | Les versions avec leur texte |
+| `POST /v1/admin/conflits/{zone}/{ressource}/{clé}` | `{ "empreinte": … }` garde une version, `{ "contenu": … }` une variante |
+| `GET /v1/admin/textes?zone=&ressource=&q=&filtre=corriges\|brouillons` | Liste des textes |
+| `GET/PUT/DELETE /v1/admin/textes/{zone}/{ressource}/{clé}` | Lire, corriger (`statut` brouillon ou valide), annuler une correction |
+| `GET /v1/admin/saints?filtre=sans-biographie\|sans-image\|sans-fete` | Saints à compléter |
+| `GET /v1/admin/historique` | Journal des corrections |
+
+Pour que la console montre le texte des versions en conflit, reconvertir l'archive AELF une fois avec cette version (la conversion garde désormais le texte de chaque version).
+
 ## Routes
 
 | Route | Renvoie |

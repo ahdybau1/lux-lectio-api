@@ -123,7 +123,8 @@ export interface TexteConverti extends TexteStocke {
 export interface Conflit {
   cle: string;
   retenue: string;
-  versions: { empreinte: string; dates: string[] }[];
+  /** Chaque version, avec son texte (pour la console : comparaison et choix). */
+  versions: { empreinte: string; dates: string[]; contenu?: unknown }[];
 }
 
 export interface Rapport {
@@ -264,7 +265,8 @@ export function convertir(
       .map(([h, l]) => ({ empreinte: h, dates: l.map((o) => o.date).sort(), ref: l.reduce(plusRecent) }))
       .sort((a, b) => (a.dates.at(-1)! < b.dates.at(-1)! ? 1 : -1));
     const retenue = triees[0]!;
-    if (triees.length > 1) conflits.push({ cle, retenue: retenue.empreinte, versions: triees.map(({ empreinte: e, dates }) => ({ empreinte: e, dates })) });
+    if (triees.length > 1)
+      conflits.push({ cle, retenue: retenue.empreinte, versions: triees.map(({ empreinte: e, dates, ref }) => ({ empreinte: e, dates, contenu: ref.contenu })) });
     textes.push({ cle, ressource, source: "AELF", zone, empreinte: retenue.empreinte, dates: liste.map((o) => o.date).sort(), contenu: retenue.ref.contenu });
   }
   for (const [cle, s] of superpositions) {

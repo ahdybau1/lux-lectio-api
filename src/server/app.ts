@@ -18,6 +18,8 @@ import { pageDocumentation, pageLecteur } from "./pages.js";
 import { pageBible, pageMagistere, pagePrieres, pageSaints } from "./pages-contenus.js";
 import { routesContenus } from "./routes-contenus.js";
 import type { LecteurContenus } from "../contenus/depot.js";
+import { Corrections, DepotCorrige } from "../textes/corrections.js";
+import { routesAdmin } from "./routes-admin.js";
 
 export interface AppConfig {
   fetch: FetchLike;
@@ -30,6 +32,10 @@ export interface AppConfig {
   zoneParDefaut?: string;
   /** Bible, magistère, papes, saints (sortie de l'importeur de contenus). */
   contenus?: LecteurContenus;
+  /** Console d'administration : clé (en-tête x-admin-key), dossier des textes convertis (rapports), corrections. */
+  cleAdmin?: string;
+  dossierTextes?: string;
+  corrections?: Corrections;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -116,7 +122,11 @@ export function createApp(config: AppConfig) {
   // Sans clé configurée (usage local), tout est ouvert ; en ligne, les textes demandent une clé.
   const ouvert = ownerKeys.size === 0;
   const proprietaire = (cle: string | undefined) => ouvert || (cle !== undefined && ownerKeys.has(cle));
-  const zones = config.zones ?? {};
+  const zonesBrutes = config.zones ?? {};
+  // Les corrections validées dans la console passent avant les textes convertis.
+  const zones: Record<string, DepotTextes> = config.corrections
+    ? Object.fromEntries(Object.entries(zonesBrutes).map(([z, d]) => [z, new DepotCorrige(d, config.corrections!, z)]))
+    : zonesBrutes;
   const zoneParDefaut = config.zoneParDefaut ?? (zones.romain ? "romain" : Object.keys(zones)[0] ?? "romain");
   const zoneParam = (q: string | undefined) => {
     const zone = q ?? zoneParDefaut;
@@ -210,6 +220,14 @@ export function createApp(config: AppConfig) {
   });
 
   routesContenus(app, { contenus: config.contenus, autorise: proprietaire });
+  routesAdmin(app, {
+    cleAdmin: config.cleAdmin,
+    dossierTextes: config.dossierTextes,
+    corrections: config.corrections,
+    zonesBrutes,
+    zones: () => Object.keys(zonesBrutes),
+    contenus: config.contenus,
+  });
 
   app.get("/", (c) => c.html(pageLecteur()));
   app.get("/bible", (c) => c.html(pageBible()));
