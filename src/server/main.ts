@@ -42,6 +42,7 @@ const app = createApp({
   clesApi: new ClesApi(dossierCorrections),
   origines: (process.env.LUXLECTIO_ORIGINES ?? "*").split(",").map((o) => o.trim()).filter(Boolean),
   limiteParMinute: Number(process.env.LUXLECTIO_LIMITE ?? 0),
+  serveur: { dossierDonnees: donnees, commandeMaj: process.env.LUXLECTIO_COMMANDE_MAJ || undefined },
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
     aelfZone: process.env.AELF_ZONE ?? "france",

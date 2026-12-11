@@ -9,6 +9,9 @@
 
 import { MONOGRAMME_PNG } from "./logo.js";
 
+/** Préfixe des pages web quand l'API est servie sous un chemin (ex. « /api » derrière le serveur web). */
+const BASE = (process.env.LUXLECTIO_BASE ?? "").replace(/\/$/, "");
+
 /** Icônes au trait (dessins Lucide, licence ISC). */
 const I = {
   livre: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
@@ -101,9 +104,9 @@ ${POLICES}
 </head>
 <body>
 <header class="barre-haut">
-  <a class="marque" href="/"><img src="${MONOGRAMME_PNG}" alt=""><b>Lux Lectio</b></a>
+  <a class="marque" href="${BASE}/"><img src="${MONOGRAMME_PNG}" alt=""><b>Lux Lectio</b></a>
   <nav class="nav-haut" aria-label="Sections">
-    ${SECTIONS.map((x) => `<a href="${x.lien}" ${x.id === actif ? 'aria-current="page"' : ""}>${icone(x.icone)}<span>${x.nom}</span></a>`).join("")}
+    ${SECTIONS.map((x) => `<a href="${BASE}${x.lien}" ${x.id === actif ? 'aria-current="page"' : ""}>${icone(x.icone)}<span>${x.nom}</span></a>`).join("")}
   </nav>
 </header>
 ${corps}
@@ -369,7 +372,7 @@ const SUJETS: { chemin: string; titre: string; contenu: () => string }[] = [
 <h2>Le premier appel</h2>
 <pre>GET /v1/jour/2026-12-13?zone=france</pre>
 <p>La réponse donne la célébration (nom, rang, couleur, temps, année A/B/C), puis pour la messe et chacun des huit offices le texte du jour et les autres textes possibles (mémoires au choix).</p>
-<p><a class="essai" href="/?date=2026-12-13&zone=france">Voir ce jour dans le lecteur ${icone(I.droite, 16)}</a></p>
+<p><a class="essai" href="${BASE}/?date=2026-12-13&zone=france">Voir ce jour dans le lecteur ${icone(I.droite, 16)}</a></p>
 <h2>Zones</h2>
 <p>Chaque requête choisit sa zone avec <code>?zone=</code>. Le calendrier (Épiphanie, Ascension, Saint-Sacrement, fêtes propres) suit la zone.</p>
 <table><thead><tr><th>Zone</th><th>Épiphanie</th><th>Ascension</th><th>Saint-Sacrement</th></tr></thead><tbody>
@@ -481,7 +484,7 @@ export function pageDocumentation(chemin = ""): string | null {
   const sujet = SUJETS.find((s) => s.chemin === chemin);
   if (!sujet) return null;
   const nav = SUJETS.map(
-    (s) => `<a href="/documentation${s.chemin ? "/" + s.chemin : ""}" ${s.chemin === chemin ? 'aria-current="page"' : ""}>${s.titre}</a>`,
+    (s) => `<a href="${BASE}/documentation${s.chemin ? "/" + s.chemin : ""}" ${s.chemin === chemin ? 'aria-current="page"' : ""}>${s.titre}</a>`,
   ).join("");
   return cadre(sujet.titre, "doc", `<div class="doc"><nav aria-label="Documentation">${nav}</nav><main>${sujet.contenu()}</main></div>`, CSS_DOC);
 }

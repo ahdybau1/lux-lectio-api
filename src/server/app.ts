@@ -24,6 +24,7 @@ import { Surcharges } from "../contenus/surcharges.js";
 import { ClesApi } from "./cles-api.js";
 import { ContenusEdites } from "../contenus/edites.js";
 import { routesAdmin } from "./routes-admin.js";
+import { routesServeur, type OptionsServeur } from "./routes-serveur.js";
 
 export interface AppConfig {
   fetch: FetchLike;
@@ -48,6 +49,8 @@ export interface AppConfig {
   origines?: string[];
   /** Requêtes publiques par minute et par client (adresse IP ou clé). 0 ou absent : pas de limite. */
   limiteParMinute?: number;
+  /** Gestion du serveur depuis la console (import des données, mise à jour). */
+  serveur?: OptionsServeur;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -287,6 +290,7 @@ export function createApp(config: AppConfig) {
     zones: () => Object.keys(zonesBrutes),
     contenus: config.contenus,
   });
+  if (config.cleAdmin && config.serveur) routesServeur(app, config.serveur);
 
   app.get("/", (c) => c.html(pageLecteur()));
   app.get("/bible", (c) => c.html(pageBible()));
