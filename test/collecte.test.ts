@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pageVatican, pageWikimedia } from "../src/outils/collecte/html.js";
 import { Http } from "../src/outils/collecte/http.js";
 import { anneeDe, collecterSaints } from "../src/outils/collecte/saints-papes.js";
-import { collecterPapes, dateDepuisNom, idDocument, prieresDuCompendium } from "../src/outils/collecte/vatican.js";
+import { collecterPapes, dateDepuisNom, documentRetenu, idDocument, prieresDuCompendium } from "../src/outils/collecte/vatican.js";
 import { jourDepuisLibelle } from "../src/outils/collecte/wikimedia.js";
 
 const V = "https://www.vatican.va/content/leo-xiv";
@@ -41,6 +41,14 @@ describe("collecte : extraction", () => {
     expect((p.elements[2] as { texte: string }).texte).toContain("vient de Dieu");
     expect(p.elements.some((e) => e.type === "paragraphe" && e.numero === "2")).toBe(true);
     expect(JSON.stringify(p.elements)).not.toMatch(/Copyright|Accueil|Multimédia/);
+  });
+
+  it("écarte les actes de gouvernement en latin seulement, garde les encycliques", () => {
+    const la = new Set(["la"]);
+    expect(documentRetenu("apost_constitutions/documents/hf_p-vi_apc_19630706_kayensis.html", la, false)).toBe(false);
+    expect(documentRetenu("apost_constitutions/documents/hf_p-vi_apc_19690403_missale.html", new Set(["la", "fr", "it"]), false)).toBe(true);
+    expect(documentRetenu("encyclicals/documents/hf_l-xiii_enc_x.html", la, false)).toBe(true);
+    expect(documentRetenu("apost_constitutions/documents/x.html", la, true)).toBe(true);
   });
 
   it("dates et identifiants des documents", () => {
@@ -89,7 +97,7 @@ describe("collecte : extraction", () => {
 });
 
 describe("collecte : exploration", () => {
-  it("vatican.va : suit les index (catégories, années), prend le français, se rabat sur le latin", async () => {
+  it("vatican.va : suit les rubriques retenues, prend le français, écarte une bulle en latin seulement", async () => {
     const pages = {
       [`${V}/fr.html`]: `<a href="/content/leo-xiv/fr/encyclicals.index.html">Encycliques</a><a href="/content/leo-xiv/fr/homilies.index.html">Homélies</a><a href="/content/leo-xiv/fr/apost_exhortations.index.html">Exhortations</a><a href="/content/leo-xiv/fr/events/year.dir.html">Agenda</a>`,
       [`${V}/fr/encyclicals.index.html`]: `<a href="/content/leo-xiv/fr/encyclicals/documents/20260515-magnifica-humanitas.html">MH</a>`,
@@ -108,10 +116,10 @@ describe("collecte : exploration", () => {
     const dossier = mkdtempSync(join(tmpdir(), "collecte-"));
     const http = new Http({ cache: join(dossier, "cache"), pause: 0 });
     const bilan = await collecterPapes(http, join(dossier, "contenus"), ["fr", "la"], new Set(["leon-xiv"]));
-    expect(bilan["leon-xiv"]).toBe(3);
+    expect(bilan["leon-xiv"]).toBe(2);
     expect(fetch.mock.calls.some(([u]) => String(u).includes("homilies"))).toBe(false);
     const index = JSON.parse(readFileSync(join(dossier, "contenus/magistere/papes/leon-xiv/index.json"), "utf8"));
-    expect(index.documents.map((d: { genre: string; langue: string }) => `${d.genre}/${d.langue}`).sort()).toEqual(["Bulle/la", "Encyclique/fr", "Exhortation apostolique post-synodale/fr"]);
+    expect(index.documents.map((d: { genre: string; langue: string }) => `${d.genre}/${d.langue}`).sort()).toEqual(["Encyclique/fr", "Exhortation apostolique post-synodale/fr"]);
     expect(fetch.mock.calls.some(([u]) => String(u).includes("events"))).toBe(false);
     // Deuxième passage : tout vient du cache.
     const avant = fetch.mock.calls.length;

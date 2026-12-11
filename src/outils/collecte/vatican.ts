@@ -62,6 +62,21 @@ export const GENRES_VATICAN: Record<string, string> = {
  */
 export const RUBRIQUES_MAJEURES = new Set(["encyclicals", "apost_exhortations", "apost_constitutions", "apost_letters", "motu_proprio", "bulls", "prayers", "biography"]);
 
+/**
+ * Rubriques où le Saint-Siège publie aussi des actes de gouvernement en latin seulement
+ * (érection de diocèses, patronages, titres de basiliques…). Un document de ces rubriques
+ * n'est retenu que s'il existe dans une langue moderne : les grands textes sont toujours traduits.
+ */
+export const RUBRIQUES_A_TRADUCTION = new Set(["apost_constitutions", "apost_letters", "bulls", "motu_proprio"]);
+
+/** Garde-t-on ce document ? `langues` : langues dans lesquelles le Vatican le publie. */
+export function documentRetenu(rel: string, langues: Set<string>, toutesRubriques: boolean): boolean {
+  if (toutesRubriques) return true;
+  const rubrique = rel.split(/[./]/)[0]!;
+  if (!RUBRIQUES_A_TRADUCTION.has(rubrique)) return true;
+  return [...langues].some((l) => l !== "la");
+}
+
 export interface FicheDocument {
   id: string;
   titre: string;
@@ -151,15 +166,23 @@ export async function collecterPapes(http: Http, sortie: string, langues: string
     if (seulement && !seulement.has(pape.id)) continue;
     journal(`Vatican — ${pape.nom} : inventaire des rubriques`);
     const parChemin = new Map<string, { langue: string; url: string }>();
+    const languesDe = new Map<string, Set<string>>();
     for (const langue of langues) {
       const docs = await inventaire(http, pape.dossierDocuments, langue, rubriques);
       journal(`   ${langue} : ${docs.size} documents`);
-      for (const [rel, url] of docs) if (!parChemin.has(rel)) parChemin.set(rel, { langue, url });
+      for (const [rel, url] of docs) {
+        if (!parChemin.has(rel)) parChemin.set(rel, { langue, url });
+        if (!languesDe.has(rel)) languesDe.set(rel, new Set());
+        languesDe.get(rel)!.add(langue);
+      }
     }
     const fiches: FicheDocument[] = [];
     const prieres: FicheDocument[] = [];
     let biographie: (DocumentLu & { url: string }) | null = null;
     const ids = new Set<string>();
+    const avant = parChemin.size;
+    for (const rel of [...parChemin.keys()]) if (!documentRetenu(rel, languesDe.get(rel)!, toutesRubriques)) parChemin.delete(rel);
+    if (avant > parChemin.size) journal(`   ${avant - parChemin.size} actes en latin seulement écartés (diocèses, patronages…)`);
     await enParallele([...parChemin], 4, async ([rel, { langue, url }]) => {
       const html = await http.texte(url);
       if (!html) return;
