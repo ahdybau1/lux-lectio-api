@@ -72,6 +72,8 @@ describe("collecte : extraction", () => {
 
   it("prières du Compendium : une prière par titre", () => {
     const p = prieresDuCompendium([
+      { type: "titre", niveau: 2, texte: "Prières communes" },
+      { type: "paragraphe", numero: "1", texte: "Quel est le dessein de Dieu pour l'homme ?" },
       { type: "titre", niveau: 2, texte: "A) PRIÈRES COMMUNES" },
       { type: "paragraphe", texte: "Signum Crucis" },
       { type: "paragraphe", texte: "In nómine Patris et Fílii et Spíritus Sancti. Amen." },

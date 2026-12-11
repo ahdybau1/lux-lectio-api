@@ -310,17 +310,24 @@ export interface PriereCollectee {
 
 /** Découpe l'appendice « Prières communes » du Compendium en prières (titre → paragraphes). */
 export function prieresDuCompendium(elements: Element[]): { titre: string; textes: string[] }[] {
-  const debut = elements.findIndex((e) => /PRI[ÈE]RES COMMUNES/i.test(e.texte));
+  // L'appendice est à la fin : on prend la DERNIÈRE mention « Prières communes » (la première est dans le sommaire).
+  let debut = -1;
+  elements.forEach((e, i) => {
+    if (/^\s*(A\)\s*)?PRI[ÈE]RES COMMUNES\s*$/i.test(e.texte)) debut = i;
+  });
   if (debut < 0) return [];
-  const fin = elements.findIndex((e, i) => i > debut && /FORMULES DE LA DOCTRINE/i.test(e.texte));
-  const zone = elements.slice(debut + 1, fin > 0 ? fin : undefined);
+  const finRel = elements.slice(debut + 1).findIndex((e) => /FORMULES DE LA DOCTRINE|^\s*B\)/i.test(e.texte));
+  const zone = elements.slice(debut + 1, finRel >= 0 ? debut + 1 + finRel : undefined);
   const prieres: { titre: string; textes: string[] }[] = [];
   for (const e of zone) {
+    if (e.type === "paragraphe" && e.numero) continue; // jamais un paragraphe numéroté du Compendium
     const court = e.texte.length < 70 && !/[.;:,!?»]$/.test(e.texte) && !/\n/.test(e.texte);
     if (e.type === "titre" || court) prieres.push({ titre: e.texte.replace(/\s+/g, " "), textes: [] });
     else if (prieres.length) prieres.at(-1)!.textes.push(e.texte);
   }
-  return prieres.filter((p) => p.textes.length > 0);
+  const res = prieres.filter((p) => p.textes.length > 0);
+  // Garde-fou : l'appendice compte quelques dizaines de prières ; au-delà, le découpage est faux.
+  return res.length > 120 ? [] : res;
 }
 
 export async function collecterPrieresVatican(http: Http, sortie: string): Promise<PriereCollectee[]> {
@@ -328,7 +335,9 @@ export async function collecterPrieresVatican(http: Http, sortie: string): Promi
   const html = await http.texte(url);
   const prieres: PriereCollectee[] = [];
   if (html) {
-    for (const p of prieresDuCompendium(pageVatican(html, url).elements)) {
+    const extraites = prieresDuCompendium(pageVatican(html, url).elements);
+    if (extraites.length === 0) console.warn("  ! Prières du Compendium : appendice introuvable ou mal découpé, ignoré.");
+    for (const p of extraites) {
       const latin = /\b(Pater noster|Ave,? Maria|Gloria Patri|Credo in|Angelus Domini|Regina c|Salve,? Regina|Sub tuum|Veni,? Creator|Anima Christi|Memorare|Requiem|Te Deum|Benedic|Agimus)\b/i.test(p.textes.join(" "));
       prieres.push({
         id: `compendium-${slug(p.titre)}`,
