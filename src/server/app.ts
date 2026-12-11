@@ -79,6 +79,9 @@ export function createApp(config: AppConfig) {
   if (limite > 0) {
     app.use("/v1/*", async (c, next) => {
       if (c.req.path.startsWith("/v1/admin") || c.req.method === "OPTIONS") return next();
+      // Appels internes (console sur la même machine, sans passer par le proxy) : jamais limités.
+      const distante = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "";
+      if (!c.req.header("x-forwarded-for") && /^(127\.|::1$|::ffff:127\.)/.test(distante)) return next();
       const cle = c.req.header("x-api-key");
       const valide = cle !== undefined && (ownerKeys.has(cle) || (config.clesApi?.valide(cle) ?? false));
       const client = valide ? `cle:${cle}` : `ip:${(c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress || "?"}`;

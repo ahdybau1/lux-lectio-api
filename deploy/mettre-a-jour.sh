@@ -14,6 +14,8 @@ cd "$RACINE/lux-lectio-api" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --
 cd "$RACINE/lux-lectio-admin" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --loglevel=error
 # La console a besoin de ses réglages pendant la compilation (après npm ci : NODE_ENV=production y retirerait les outils de compilation).
 ( set -a; . /etc/luxlectio/console.env; set +a; sudo -u "$UTIL" -E npx next build )
+# Réglages : limite publique relevée (120 bloquait un usage normal derrière une même adresse).
+sed -i 's/^LUXLECTIO_LIMITE=120$/LUXLECTIO_LIMITE=600/' /etc/luxlectio/api.env
 install -m 755 "$RACINE/lux-lectio-api/deploy/mettre-a-jour.sh" /usr/local/bin/luxlectio-mettre-a-jour
 systemctl restart luxlectio-api luxlectio-console 2>/dev/null || true
 echo "=== $(date -Is) terminé"
