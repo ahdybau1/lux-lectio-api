@@ -370,4 +370,42 @@ export function routesContenus(app: Hono, options: Options) {
     const { origine: _o, ...p } = k;
     return c.json({ ...p, reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined) });
   });
+
+  // --- Recherche globale ---------------------------------------------------------
+  /** Sans accents ni majuscules, pour comparer. */
+  const plat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  app.get("/v1/recherche", (c) => {
+    const q = plat((c.req.query("q") ?? "").trim());
+    if (q.length < 2) return c.json({ error: "bad_request", message: "paramètre q obligatoire (2 caractères au moins)" }, 400);
+    const max = Math.min(Math.max(Number(c.req.query("limite") ?? 10) || 10, 1), 50);
+    const mots = q.split(/\s+/).filter(Boolean);
+    const trouve = (...champs: (string | undefined | null)[]) => {
+      const t = plat(champs.filter(Boolean).join(" "));
+      return mots.every((m) => t.includes(m));
+    };
+    const garder = <T,>(liste: T[]) => ({ nombre: liste.length, resultats: liste.slice(0, max) });
+
+    const lesSaints = (saints()?.saints ?? []).filter((x) => trouve(x.nom, x.description)).map((x) => ({ id: x.id, nom: x.nom, fetes: x.fetes, route: `/v1/saints/${x.id}` }));
+    const papes = PAPES.filter((p) => trouve(p.nom, p.id)).map((p) => ({ id: p.id, nom: p.nom, numero: p.numero, route: `/v1/papes/${p.id}` }));
+    const prieres = edites.prieres().filter((p) => trouve(p.titre, p.categorie)).map((p) => ({ id: p.id, titre: p.titre, categorie: p.categorie, route: `/v1/prieres/${p.id}` }));
+    const citations = (edites.citations()?.citations ?? []).filter((x) => trouve(x.texte, x.auteurNom)).map((x) => ({ id: x.id, auteur: x.auteurNom, texte: x.texte, reference: x.reference }));
+    const index = options.contenus?.lire<{ livres: { id: string; nom: string; chapitres: string[] }[] }>("bible/aelf/index.json");
+    const livres = (index?.livres ?? []).filter((l) => trouve(l.nom, l.id)).map((l) => ({ id: l.id, nom: l.nom, chapitres: l.chapitres.length, route: `/v1/bible/${l.id}/${l.chapitres[0] ?? "1"}` }));
+    const documents: { collection: string; id: string; titre: string; date?: string; route: string }[] = [];
+    for (const p of PAPES.filter((x) => x.dossierDocuments)) {
+      for (const d of edites.documents(`papes_${p.id}`)) if (trouve(String(d.titre ?? ""))) documents.push({ collection: p.nom, id: String(d.id), titre: String(d.titre), date: d.date as string | undefined, route: `/v1/papes/${p.id}/documents/${d.id}` });
+    }
+    for (const d of edites.documents("doctrine")) if (trouve(String(d.titre ?? ""))) documents.push({ collection: "Doctrine de la Foi", id: String(d.id), titre: String(d.titre), date: d.date as string | undefined, route: `/v1/magistere/doctrine-foi/${d.id}` });
+
+    return c.json({
+      q: c.req.query("q"),
+      saints: garder(lesSaints),
+      papes: garder(papes),
+      prieres: garder(prieres),
+      citations: garder(citations),
+      bible: garder(livres),
+      documents: garder(documents),
+    });
+  });
 }

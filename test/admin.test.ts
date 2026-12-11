@@ -246,3 +246,44 @@ describe("console : Bible, écrits des saints, histoire des conciles", () => {
     expect(k.histoire.elements[0].texte).toBe("Texte Wikipédia.");
   });
 });
+
+describe("API publique : recherche, CORS, limite de débit", () => {
+  const contenus = new ContenusMemoire({
+    "saints/saints.json": { source: "Wikidata", saints: [{ id: "Q9", nom: "Thérèse d'Avila", description: "carmélite", naissance: null, mort: "1582", fetes: ["10-15"], liens: {} }], parDate: {} },
+    "citations/citations.json": { source: "Wikiquote", citations: [{ id: "c1", auteur: "Q9", auteurNom: "Thérèse d'Avila", type: "saint", texte: "Que rien ne te trouble.", reference: "Poésies", source: "Wikiquote", licence: "CC BY-SA" }] },
+    "bible/aelf/index.json": { traduction: "AELF", droits: "©", livres: [{ id: "Jn", nom: "Jean", testament: "nouveau", chapitres: ["1"] }] },
+  });
+
+  it("cherche partout, sans tenir compte des accents", async () => {
+    const app = createApp({ fetch, contenus });
+    const r = await (await app.request("/v1/recherche?q=therese")).json();
+    expect(r.saints.resultats[0]).toMatchObject({ id: "Q9", route: "/v1/saints/Q9" });
+    expect(r.citations.nombre).toBe(1);
+    expect((await (await app.request("/v1/recherche?q=jean")).json()).bible.resultats[0].nom).toBe("Jean");
+    expect((await (await app.request("/v1/recherche?q=pie")).json()).papes.nombre).toBeGreaterThan(5);
+    expect((await app.request("/v1/recherche?q=a")).status).toBe(400);
+  });
+
+  it("CORS sur les routes publiques, jamais sur l'administration", async () => {
+    const app = createApp({ fetch, contenus, cleAdmin: "k", origines: ["https://app.luxlectio.org"] });
+    const pub = await app.request("/v1/saints", { headers: { origin: "https://app.luxlectio.org" } });
+    expect(pub.headers.get("access-control-allow-origin")).toBe("https://app.luxlectio.org");
+    const adm = await app.request("/v1/admin/etat", { headers: { origin: "https://app.luxlectio.org", "x-admin-key": "k" } });
+    expect(adm.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("limite de débit et 404 en français", async () => {
+    const app = createApp({ fetch, contenus, limiteParMinute: 2, ownerKeys: ["cle"] });
+    const h = { "x-forwarded-for": "203.0.113.7" };
+    expect((await app.request("/v1/saints", { headers: h })).status).toBe(200);
+    expect((await app.request("/v1/saints", { headers: h })).status).toBe(200);
+    const trop = await app.request("/v1/saints", { headers: h });
+    expect(trop.status).toBe(429);
+    expect((await trop.json()).message).toMatch(/Trop de requêtes/);
+    // Une clé valide a un plafond dix fois plus haut.
+    expect((await app.request("/v1/saints", { headers: { ...h, "x-api-key": "cle" } })).status).toBe(200);
+    const absent = await app.request("/v1/nulle-part");
+    expect(absent.status).toBe(404);
+    expect((await absent.json()).error).toBe("introuvable");
+  });
+});

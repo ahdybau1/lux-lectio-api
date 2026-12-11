@@ -146,6 +146,9 @@ Pour que la console montre le texte des versions en conflit, reconvertir l'archi
 | `GET /v1/calendrier/dates-mobiles/{année}?calendrier=` | Dates mobiles |
 | `GET /v1/calendriers` | Calendriers disponibles |
 | `GET /v1/etat` | État du service |
+| `GET /v1/recherche?q=&limite=` | Recherche globale (sans accents) : saints, papes, prières, citations, livres de la Bible, documents |
+
+Pour un serveur en ligne : `LUXLECTIO_HOTE=0.0.0.0`, `LUXLECTIO_ORIGINES` (sites autorisés à appeler l'API depuis un navigateur, défaut `*`), `LUXLECTIO_LIMITE` (requêtes par minute et par adresse ; une clé valide a dix fois plus).
 
 Les anciens chemins anglais (`/v1/calendar/…`, `/v1/mass/…`, `/v1/health`) restent acceptés.
 
