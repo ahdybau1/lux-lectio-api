@@ -11,7 +11,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const TYPES_EDITABLES = ["saints", "prieres", "citations", "papes", "documents"] as const;
+export const TYPES_EDITABLES = ["saints", "prieres", "citations", "papes", "documents", "bible", "conciles"] as const;
 export type TypeEditable = (typeof TYPES_EDITABLES)[number];
 
 export interface Surcharge {

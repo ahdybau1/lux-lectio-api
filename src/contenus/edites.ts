@@ -170,6 +170,65 @@ export class ContenusEdites {
   }
 }
 
+// --- Bible et histoire des conciles ----------------------------------------------------
+
+export interface Verset {
+  n: string;
+  texte: string;
+}
+
+/** « 12 Texte du verset » par ligne → versets (une ligne sans numéro prolonge le verset précédent). */
+export function versetsDepuisTexte(texte: string): Verset[] {
+  const res: Verset[] = [];
+  for (const ligne of texte.split(/\r?\n/)) {
+    const l = ligne.trim();
+    if (!l) continue;
+    const m = /^(\d{1,3}[a-z]?)\s+(.+)$/i.exec(l);
+    if (m) res.push({ n: m[1]!, texte: m[2]! });
+    else if (res.length) res[res.length - 1]!.texte += ` ${l}`;
+    else res.push({ n: "1", texte: l });
+  }
+  return res;
+}
+
+export const texteDepuisVersets = (v: Verset[]) => v.map((x) => `${x.n} ${x.texte}`).join("\n");
+export const idChapitre = (livre: string, chapitre: string) => `${livre}--${chapitre}`;
+
+/** Texte saisi (paragraphes, « # Titre ») → éléments. */
+export function elementsDepuisTexte(texte: string) {
+  return paragraphes(texte).map((t) => (/^#{1,3}\s/.test(t) ? { type: "titre", niveau: 2, texte: t.replace(/^#+\s*/, "") } : { type: "paragraphe", texte: t }));
+}
+
+declare module "./edites.js" {
+  interface ContenusEdites {
+    chapitreBible(livre: string, chapitre: string): { livre: string; nomLivre?: string; chapitre: string; versets: Verset[]; modifie?: boolean } | null;
+    chapitresModifies(): string[];
+    histoireConcile(id: string, collectee: unknown): unknown;
+  }
+}
+
+ContenusEdites.prototype.chapitreBible = function (this: ContenusEdites, livre: string, chapitre: string) {
+  if (!/^\w{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return null;
+  const lecteur = (this as unknown as { contenus?: LecteurContenus }).contenus;
+  const base = lecteur?.lire<{ livre: string; nomLivre?: string; chapitre: string; versets: Verset[] }>(`bible/aelf/${livre}/${chapitre}.json`) ?? null;
+  const s = (this as unknown as { surcharges?: Surcharges }).surcharges?.lire("bible", idChapitre(livre, chapitre));
+  if (!s || s.supprime || typeof s.donnees.texte !== "string") return base;
+  return { ...(base ?? { livre, chapitre }), versets: versetsDepuisTexte(s.donnees.texte), modifie: true };
+};
+
+ContenusEdites.prototype.chapitresModifies = function (this: ContenusEdites) {
+  const surch = (this as unknown as { surcharges?: Surcharges }).surcharges;
+  return surch ? [...surch.tout("bible").keys()] : [];
+};
+
+ContenusEdites.prototype.histoireConcile = function (this: ContenusEdites, id: string, collectee: unknown) {
+  const s = (this as unknown as { surcharges?: Surcharges }).surcharges?.lire("conciles", id);
+  const t = s && !s.supprime ? s.donnees.histoireTexte : undefined;
+  if (typeof t !== "string" || !t.trim()) return collectee ?? null;
+  const elements = elementsDepuisTexte(t);
+  return { titre: null, url: null, licence: LICENCE_PROPRE, resume: elements.find((e) => e.type === "paragraphe")?.texte ?? "", elements };
+};
+
 // --- Documents du magistère (papes, conciles, Doctrine de la Foi) ---------------------
 
 export interface FicheDocument {
@@ -185,8 +244,9 @@ export interface FicheDocument {
 }
 
 /** Collections de documents : « papes_francois », « conciles_trente », « doctrine ». */
-export function cheminsCollection(collection: string): { index: string; cleIndex: "documents" | "liste"; doc: (id: string) => string } | null {
+export function cheminsCollection(collection: string): { index: string; cleIndex: "documents" | "liste" | "oeuvres"; doc: (id: string) => string } | null {
   let m: RegExpExecArray | null;
+  if ((m = /^ecrits_([\w-]{1,100})$/.exec(collection))) return { index: `ecrits/${m[1]}/index.json`, cleIndex: "oeuvres", doc: (id) => `ecrits/${m![1]}/${id}.json` };
   if ((m = /^papes_([a-z0-9-]+)$/.exec(collection))) return { index: `magistere/papes/${m[1]}/index.json`, cleIndex: "documents", doc: (id) => `magistere/papes/${m![1]}/${id}.json` };
   if ((m = /^conciles_([a-z0-9-]+)$/.exec(collection))) return { index: `conciles/${m[1]}/documents.json`, cleIndex: "liste", doc: (id) => `conciles/${m![1]}/${id}.json` };
   if (collection === "doctrine") return { index: "magistere/doctrine-foi/index.json", cleIndex: "documents", doc: (id) => `magistere/doctrine-foi/${id}.json` };
@@ -207,8 +267,8 @@ ContenusEdites.prototype.documentsCollectes = function (this: ContenusEdites, co
   const c = cheminsCollection(collection);
   const lecteur = (this as unknown as { contenus?: LecteurContenus }).contenus;
   if (!c || !lecteur) return [];
-  const brut = lecteur.lire<FicheDocument[] | { documents: FicheDocument[] }>(c.index);
-  let liste = Array.isArray(brut) ? brut : (brut?.documents ?? []);
+  const brut = lecteur.lire<FicheDocument[] | { documents?: FicheDocument[]; oeuvres?: FicheDocument[] }>(c.index);
+  let liste = Array.isArray(brut) ? brut : (brut?.documents ?? brut?.oeuvres ?? []);
   if (liste.length === 0 && collection === "conciles_vatican-ii") liste = lecteur.lire<{ documents: FicheDocument[] }>("magistere/vatican-ii/index.json")?.documents ?? [];
   return liste;
 };
@@ -235,7 +295,7 @@ ContenusEdites.prototype.documents = function (this: ContenusEdites, collection:
     if (vus.has(id) || (s.supprime && !avecSupprimes)) continue;
     res.push({ id, titre: String(s.donnees.titre ?? id), ...champsFiche(s.donnees), origine: "ajoute", ...(s.supprime ? { supprime: true } : {}) });
   }
-  return res.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+  return collection.startsWith("ecrits_") ? res : res.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
 };
 
 ContenusEdites.prototype.document = function (this: ContenusEdites, collection: string, id: string): Record<string, unknown> | null {
@@ -258,6 +318,6 @@ ContenusEdites.prototype.document = function (this: ContenusEdites, collection: 
 
 function champsFiche(d: Record<string, unknown>): Partial<FicheDocument> {
   const r: Partial<FicheDocument> = {};
-  for (const k of ["titre", "genre", "date", "langue", "source", "droits"]) if (typeof d[k] === "string" && (d[k] as string).trim()) (r as Record<string, unknown>)[k] = d[k];
+  for (const k of ["titre", "genre", "date", "langue", "source", "droits", "url"]) if (typeof d[k] === "string" && (d[k] as string).trim()) (r as Record<string, unknown>)[k] = d[k];
   return r;
 }

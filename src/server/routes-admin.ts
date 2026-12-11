@@ -15,7 +15,7 @@ import type { DepotTextes } from "../textes/depot.js";
 import { type Correction, Corrections, DepotCorrige } from "../textes/corrections.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import type { Conflit } from "../outils/convertir-aelf.js";
-import { type ContenusEdites, cheminsCollection, idSurchargeDocument } from "../contenus/edites.js";
+import { type ContenusEdites, cheminsCollection, idChapitre, idSurchargeDocument, texteDepuisVersets, versetsDepuisTexte } from "../contenus/edites.js";
 import { CONCILES } from "../outils/collecte/conciles.js";
 import { type Surcharges, TYPES_EDITABLES, type TypeEditable } from "../contenus/surcharges.js";
 import { PAPES } from "../donnees/papes.js";
@@ -40,9 +40,11 @@ const CHAMPS: Record<TypeEditable, string[]> = {
   prieres: ["titre", "categorie", "francais", "latin", "reference", "source", "aRelire"],
   citations: ["auteur", "auteurNom", "texte", "reference", "oeuvre"],
   papes: ["description", "nomCivil", "naissance", "mort", "biographieTexte", "imageUrl", "imageAuteur", "imageLicence", "imageSource"],
-  documents: ["titre", "genre", "date", "langue", "texte", "source", "droits"],
+  documents: ["titre", "genre", "date", "langue", "texte", "source", "droits", "url"],
+  bible: ["texte"],
+  conciles: ["histoireTexte"],
 };
-const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [], documents: [] };
+const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [], documents: [], bible: [], conciles: [] };
 
 function nettoyerDonnees(type: TypeEditable, brut: Record<string, unknown>): { donnees?: Record<string, unknown>; erreur?: string } {
   const d: Record<string, unknown> = {};
@@ -262,7 +264,7 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
   });
 
   // --- Contenus éditables : saints, prières, citations, papes ----------------------
-  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t) && t !== "documents";
+  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t) && !["documents", "bible", "conciles"].includes(t);
   const sansAccent = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
   function listeType(type: TypeEditable): Record<string, unknown>[] {
@@ -365,6 +367,11 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
         ...PAPES.filter((p) => p.dossierDocuments).map((p) => ({ id: `papes_${p.id}`, nom: `${p.nom} — documents`, groupe: "Papes", nombre: n(`papes_${p.id}`) })),
         ...CONCILES.map((k) => ({ id: `conciles_${k.id}`, nom: `${k.nom} (${k.dates})`, groupe: "Conciles", nombre: n(`conciles_${k.id}`) })),
         { id: "doctrine", nom: "Dicastère pour la Doctrine de la Foi", groupe: "Curie romaine", nombre: n("doctrine") },
+        ...PAPES.filter((p) => o.contenus?.lire(`ecrits/pape-${p.id}/index.json`)).map((p) => ({ id: `ecrits_pape-${p.id}`, nom: `${p.nom} — écrits`, groupe: "Écrits des papes", nombre: n(`ecrits_pape-${p.id}`) })),
+        ...(e?.saints()?.saints ?? [])
+          .filter((s) => (s.ecrits ?? 0) > 0 || (o.surcharges?.tout("documents").size && [...o.surcharges.tout("documents").keys()].some((k) => k.startsWith(`ecrits_${s.id}--`))))
+          .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+          .map((s) => ({ id: `ecrits_${s.id}`, nom: s.nom, groupe: "Écrits des saints", nombre: n(`ecrits_${s.id}`) })),
       ],
     });
   });
@@ -434,6 +441,87 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
   });
 
   // --- Clés d'API des applications ------------------------------------------------
+  // --- Bible ----------------------------------------------------------------------
+  const elementsEnTexte = (h: unknown) => {
+    const el = (h as { elements?: { type: string; texte: string }[] } | null)?.elements ?? [];
+    return el.map((x) => (x.type === "titre" ? `# ${x.texte}` : x.texte)).join("\n\n");
+  };
+
+  app.get("/v1/admin/bible", (c) => {
+    const index = o.contenus?.lire<{ traduction: string; droits: string; livres: { id: string; nom: string; testament: string; chapitres: string[] }[] }>("bible/aelf/index.json");
+    if (!index) return c.json({ error: "contenu_absent", message: "Bible non chargée (LUXLECTIO_CONTENUS)" }, 404);
+    return c.json({ ...index, modifies: o.edites?.chapitresModifies() ?? [] });
+  });
+
+  app.get("/v1/admin/bible/:livre/:chapitre", (c) => {
+    const { livre, chapitre } = c.req.param();
+    if (!/^\w{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
+    const collecte = o.contenus?.lire<{ nomLivre?: string; versets: { n: string; texte: string }[] }>(`bible/aelf/${livre}/${chapitre}.json`) ?? null;
+    const ch = o.edites?.chapitreBible(livre, chapitre) ?? collecte;
+    if (!ch) return c.json({ error: "introuvable", message: `Pas de chapitre ${livre} ${chapitre}` }, 404);
+    const index = o.contenus?.lire<{ livres: { id: string; nom: string; chapitres: string[] }[] }>("bible/aelf/index.json");
+    const l = index?.livres.find((x) => x.id === livre);
+    const i = l?.chapitres.indexOf(chapitre) ?? -1;
+    return c.json({
+      livre,
+      nomLivre: l?.nom ?? collecte?.nomLivre ?? livre,
+      chapitre,
+      texte: texteDepuisVersets(ch.versets),
+      texteCollecte: collecte ? texteDepuisVersets(collecte.versets) : null,
+      versets: ch.versets.length,
+      modifie: !!o.surcharges?.lire("bible", idChapitre(livre, chapitre)),
+      precedent: l && i > 0 ? l.chapitres[i - 1] : null,
+      suivant: l && i >= 0 && i < l.chapitres.length - 1 ? l.chapitres[i + 1] : null,
+    });
+  });
+
+  app.put("/v1/admin/bible/:livre/:chapitre", async (c) => {
+    const { livre, chapitre } = c.req.param();
+    if (!o.surcharges) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
+    if (!/^\w{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
+    if (!o.contenus?.lire(`bible/aelf/${livre}/${chapitre}.json`)) return c.json({ error: "introuvable", message: "chapitre inconnu" }, 404);
+    const texte = String(((await c.req.json().catch(() => ({}))) as { texte?: unknown }).texte ?? "");
+    if (texte.length > 200000) return c.json({ error: "bad_request", message: "texte trop long" }, 400);
+    const v = versetsDepuisTexte(texte);
+    if (v.length === 0) return c.json({ error: "bad_request", message: "Aucun verset : une ligne par verset, « numéro texte »." }, 400);
+    o.surcharges.enregistrer("bible", idChapitre(livre, chapitre), { texte: texteDepuisVersets(v) }, auteur(c.req.header("x-admin-auteur")));
+    return c.json({ ok: true, versets: v.length });
+  });
+
+  app.delete("/v1/admin/bible/:livre/:chapitre", (c) => {
+    const { livre, chapitre } = c.req.param();
+    if (!o.surcharges) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
+    if (!/^\w{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
+    return o.surcharges.retablir("bible", idChapitre(livre, chapitre), auteur(c.req.header("x-admin-auteur"))) ? c.json({ ok: true }) : c.json({ error: "introuvable", message: "aucune modification" }, 404);
+  });
+
+  // --- Histoire des conciles ------------------------------------------------------
+  app.get("/v1/admin/conciles/:id/histoire", (c) => {
+    const k = CONCILES.find((x) => x.id === c.req.param("id"));
+    if (!k) return c.json({ error: "introuvable", message: "concile inconnu" }, 404);
+    const collectee = o.contenus?.lire<{ histoire?: unknown }>(`conciles/${k.id}/index.json`)?.histoire ?? null;
+    const s = o.surcharges?.lire("conciles", k.id);
+    const texte = typeof s?.donnees.histoireTexte === "string" ? s.donnees.histoireTexte : elementsEnTexte(collectee);
+    return c.json({ id: k.id, nom: k.nom, texte, modifie: !!s, source: s ? "Lux Lectio" : ((collectee as { url?: string } | null)?.url ?? null), licence: s ? null : ((collectee as { licence?: string } | null)?.licence ?? null) });
+  });
+
+  app.put("/v1/admin/conciles/:id/histoire", async (c) => {
+    const k = CONCILES.find((x) => x.id === c.req.param("id"));
+    if (!o.surcharges) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
+    if (!k) return c.json({ error: "introuvable", message: "concile inconnu" }, 404);
+    const t = String(((await c.req.json().catch(() => ({}))) as { histoireTexte?: unknown }).histoireTexte ?? "");
+    if (!t.trim() || t.length > 200000) return c.json({ error: "bad_request", message: "Texte vide ou trop long." }, 400);
+    o.surcharges.enregistrer("conciles", k.id, { histoireTexte: t }, auteur(c.req.header("x-admin-auteur")));
+    return c.json({ ok: true });
+  });
+
+  app.delete("/v1/admin/conciles/:id/histoire", (c) => {
+    const k = CONCILES.find((x) => x.id === c.req.param("id"));
+    if (!o.surcharges) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
+    if (!k) return c.json({ error: "introuvable", message: "concile inconnu" }, 404);
+    return o.surcharges.retablir("conciles", k.id, auteur(c.req.header("x-admin-auteur"))) ? c.json({ ok: true }) : c.json({ error: "introuvable", message: "aucune modification" }, 404);
+  });
+
   app.get("/v1/admin/cles", (c) => c.json({ cles: (o.clesApi?.liste() ?? []).map(({ empreinte: _e, ...f }) => f) }));
   app.post("/v1/admin/cles", async (c) => {
     if (!o.clesApi) return c.json({ error: "indisponible", message: "gestion des clés non configurée" }, 503);

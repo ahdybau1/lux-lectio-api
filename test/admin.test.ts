@@ -187,3 +187,62 @@ describe("console : documents du magistère et clés d'API", () => {
     expect((await app.request("/v1/papes/francois/documents/2015-05-24-laudato-si", { headers: { "x-api-key": cree.cle } })).status).toBe(401);
   });
 });
+
+describe("console : Bible, écrits des saints, histoire des conciles", () => {
+  function monterBible() {
+    const racine = mkdtempSync(join(tmpdir(), "bible-"));
+    const contenus = new ContenusMemoire({
+      "bible/aelf/index.json": { traduction: "AELF", droits: "© AELF, Paris", livres: [{ id: "Jn", nom: "Jean", testament: "nouveau", chapitres: ["1", "2"] }] },
+      "bible/aelf/Jn/1.json": { livre: "Jn", nomLivre: "Jean", chapitre: "1", versets: [{ n: "1", texte: "Au commencement était le Verbe," }, { n: "2", texte: "Il était au commencement auprès de Dieu." }] },
+      "saints/saints.json": { source: "Wikidata", saints: [{ id: "Q9", nom: "Thérèse d'Avila", description: null, naissance: null, mort: "1582", fetes: ["10-15"], liens: {}, ecrits: 1 }], parDate: {} },
+      "ecrits/Q9/index.json": { auteur: "Q9", nom: "Thérèse d'Avila", oeuvres: [{ id: "le-chateau", titre: "Le Château intérieur", langue: "fr", url: "https://fr.wikisource.org/wiki/x" }] },
+      "ecrits/Q9/le-chateau.json": { id: "le-chateau", titre: "Le Château intérieur", source: "Wikisource", droits: "Domaine public (texte) — transcription Wikisource, CC BY-SA 4.0", elements: [{ type: "paragraphe", texte: "Considérons notre âme." }] },
+      "conciles/trente/index.json": { id: "trente", histoire: { titre: "Concile de Trente", url: "https://fr.wikipedia.org/wiki/x", licence: "CC BY-SA", elements: [{ type: "paragraphe", texte: "Texte Wikipédia." }] } },
+    });
+    const app = createApp({ fetch, contenus, cleAdmin: "k", ownerKeys: ["proprietaire"], surcharges: new Surcharges(racine), corrections: new Corrections(racine) });
+    return { app, h: { "x-admin-key": "k", "x-admin-auteur": "dylanne", "content-type": "application/json" } };
+  }
+
+  it("corrige un chapitre de la Bible, puis rétablit le texte AELF", async () => {
+    const { app, h } = monterBible();
+    const url = "/v1/admin/bible/Jn/1";
+    const avant = await (await app.request(url, { headers: h })).json();
+    expect(avant).toMatchObject({ nomLivre: "Jean", versets: 2, modifie: false, suivant: "2", precedent: null });
+    expect(avant.texte).toBe("1 Au commencement était le Verbe,\n2 Il était au commencement auprès de Dieu.");
+    const r = await app.request(url, { method: "PUT", headers: h, body: JSON.stringify({ texte: "1 Au commencement était le Verbe,\net le Verbe était auprès de Dieu.\n2 Il était au commencement auprès de Dieu." }) });
+    expect(await r.json()).toEqual({ ok: true, versets: 2 });
+    let ch = await (await app.request("/v1/bible/Jn/1", { headers: { "x-api-key": "proprietaire" } })).json();
+    expect(ch.versets[0].texte).toBe("Au commencement était le Verbe, et le Verbe était auprès de Dieu.");
+    expect((await (await app.request("/v1/admin/bible", { headers: h })).json()).modifies).toEqual(["Jn--1"]);
+    expect((await app.request(url, { method: "PUT", headers: h, body: JSON.stringify({ texte: "" }) })).status).toBe(400);
+    expect((await app.request("/v1/admin/bible/Jn/99", { method: "PUT", headers: h, body: JSON.stringify({ texte: "1 x" }) })).status).toBe(404);
+    await app.request(url, { method: "DELETE", headers: h });
+    ch = await (await app.request("/v1/bible/Jn/1", { headers: { "x-api-key": "proprietaire" } })).json();
+    expect(ch.versets[0].texte).toBe("Au commencement était le Verbe,");
+  });
+
+  it("écrits d'un saint : liste, correction, ajout d'une œuvre", async () => {
+    const { app, h } = monterBible();
+    const cols = await (await app.request("/v1/admin/collections", { headers: h })).json();
+    expect(cols.collections.find((c: { id: string }) => c.id === "ecrits_Q9")).toMatchObject({ groupe: "Écrits des saints", nombre: 1 });
+    await app.request("/v1/admin/documents/ecrits_Q9/le-chateau", { method: "PUT", headers: h, body: JSON.stringify({ donnees: { texte: "# Première demeure\n\nConsidérons notre âme comme un château." } }) });
+    const d = await (await app.request("/v1/saints/Q9/ecrits/le-chateau")).json();
+    expect(d.elements).toEqual([{ type: "titre", niveau: 2, texte: "Première demeure" }, { type: "paragraphe", texte: "Considérons notre âme comme un château." }]);
+    const n = await (await app.request("/v1/admin/documents/ecrits_Q9", { method: "POST", headers: h, body: JSON.stringify({ donnees: { titre: "Le Chemin de perfection", langue: "fr", texte: "Mes filles." } }) })).json();
+    const s = await (await app.request("/v1/saints/Q9")).json();
+    expect(s.ecrits.map((e: { id: string }) => e.id)).toEqual(["le-chateau", n.id]);
+  });
+
+  it("histoire d'un concile : texte propre, puis rétablissement de Wikipédia", async () => {
+    const { app, h } = monterBible();
+    const avant = await (await app.request("/v1/admin/conciles/trente/histoire", { headers: h })).json();
+    expect(avant).toMatchObject({ texte: "Texte Wikipédia.", modifie: false });
+    await app.request("/v1/admin/conciles/trente/histoire", { method: "PUT", headers: h, body: JSON.stringify({ histoireTexte: "# Contexte\n\nLe concile répond à la Réforme." }) });
+    let k = await (await app.request("/v1/conciles/trente")).json();
+    expect(k.histoire.elements[1].texte).toBe("Le concile répond à la Réforme.");
+    expect(k.histoire.licence).toMatch(/Ahoufack/);
+    await app.request("/v1/admin/conciles/trente/histoire", { method: "DELETE", headers: h });
+    k = await (await app.request("/v1/conciles/trente")).json();
+    expect(k.histoire.elements[0].texte).toBe("Texte Wikipédia.");
+  });
+});

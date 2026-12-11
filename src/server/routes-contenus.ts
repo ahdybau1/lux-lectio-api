@@ -89,7 +89,7 @@ export function routesContenus(app: Hono, options: Options) {
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { livre, chapitre } = c.req.param();
     if (!/^[\w]{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
-    const ch = contenus?.lire(`bible/aelf/${livre}/${chapitre}.json`);
+    const ch = edites.chapitreBible(livre, chapitre);
     if (!ch) return c.json({ error: "introuvable", message: `Pas de chapitre ${livre} ${chapitre}` }, 404);
     return c.json({ ...(ch as object), traduction: "AELF", mention: "Bible liturgique © AELF, Paris." });
   });
@@ -155,7 +155,7 @@ export function routesContenus(app: Hono, options: Options) {
   type FichePape = Record<string, unknown> & { image?: { local?: string; miniature?: string }; description?: string; ecrits?: number };
   const documentsDe = (id: string) => edites.documents(`papes_${id}`) as FicheDoc[];
   const fichePape = (id: string) => edites.fichePape(id) as FichePape | null;
-  const ecritsDe = (auteur: string) => contenus?.lire<{ oeuvres: { id: string; titre: string; langue: string; url: string }[] }>(`ecrits/${auteur}/index.json`)?.oeuvres ?? [];
+  const ecritsDe = (auteur: string) => edites.documents(`ecrits_${auteur}`).map(({ id, titre, langue, url }) => ({ id, titre, langue, url }));
   const portrait = (im?: { local?: string; miniature?: string }) => (im?.local ? `/media/${im.local}` : im?.miniature);
 
   app.get("/v1/papes", (c) =>
@@ -211,7 +211,7 @@ export function routesContenus(app: Hono, options: Options) {
   app.get("/v1/papes/:id/ecrits/:oeuvre", (c) => {
     const { id, oeuvre } = c.req.param();
     if (!ID.test(id) || !ID.test(oeuvre)) return c.json(invalide, 400);
-    const d = contenus?.lire<DocumentLu>(`ecrits/pape-${id}/${oeuvre}.json`);
+    const d = edites.document(`ecrits_pape-${id}`, oeuvre) as DocumentLu | null;
     if (!d) return c.json({ error: "introuvable", message: "écrit inconnu" }, 404);
     if (sousDroits(d) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     return c.json(d);
@@ -233,7 +233,7 @@ export function routesContenus(app: Hono, options: Options) {
     if (!k) return c.json({ error: "introuvable", message: "concile inconnu" }, 404);
     const fiche = contenus?.lire<Record<string, unknown>>(`conciles/${k.id}/index.json`);
     const documents = edites.documents(`conciles_${k.id}`).map(({ origine: _o, ...d }) => d);
-    return c.json({ ...k, motsCles: undefined, histoire: fiche?.histoire ?? null, documents });
+    return c.json({ ...k, motsCles: undefined, histoire: edites.histoireConcile(k.id, fiche?.histoire), documents });
   });
 
   app.get("/v1/conciles/:id/:doc", (c) => {
@@ -298,7 +298,7 @@ export function routesContenus(app: Hono, options: Options) {
   app.get("/v1/saints/:id/ecrits/:oeuvre", (c) => {
     const { id, oeuvre } = c.req.param();
     if (!ID.test(id) || !ID.test(oeuvre)) return c.json(invalide, 400);
-    const d = contenus?.lire<DocumentLu>(`ecrits/${id}/${oeuvre}.json`);
+    const d = edites.document(`ecrits_${id}`, oeuvre) as DocumentLu | null;
     if (!d) return c.json({ error: "introuvable", message: "écrit inconnu" }, 404);
     if (sousDroits(d) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     return c.json(d);
