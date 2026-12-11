@@ -21,7 +21,7 @@ sleep 2
 PID_ADMIN=$!
 sleep 4
 echo
-echo "API     : http://localhost:8787/"
-echo "Console : http://localhost:3001/"
+echo "API     : http://127.0.0.1:8787/"
+echo "Console : http://127.0.0.1:3001/"
 echo "(Ctrl+C pour tout arrêter)"
 wait
