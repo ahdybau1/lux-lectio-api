@@ -76,7 +76,7 @@ cd /c/Users/ahdybau/lux-lectio-api
 npm run lancer
 ```
 
-Le serveur trouve seul `../lux-lectio-donnees/textes` et `../lux-lectio-donnees/contenus`. Ouvrir <http://localhost:8787/>.
+Le serveur trouve seul `../lux-lectio-donnees/textes` et `../lux-lectio-donnees/contenus`. Ouvrir <http://127.0.0.1:8787/>.
 
 | Page | Contenu |
 | --- | --- |
@@ -98,7 +98,7 @@ npm run console
 npm run tout
 ```
 
-`npm run console` installe ou met à jour la console à côté de l'API (`../lux-lectio-admin`), crée la clé d'administration dans `.env` (jamais envoyé sur GitHub), la recopie dans la console et compile les deux. `npm run tout` lance l'API (http://localhost:8787/) et la console (http://localhost:3001/) ; Ctrl+C arrête les deux.
+`npm run console` installe ou met à jour la console à côté de l'API (`../lux-lectio-admin`), crée la clé d'administration dans `.env` (jamais envoyé sur GitHub), la recopie dans la console et compile les deux. `npm run tout` lance l'API (http://127.0.0.1:8787/) et la console (http://127.0.0.1:3001/) ; Ctrl+C arrête les deux.
 
 ## Console d'administration (API)
 

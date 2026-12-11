@@ -46,7 +46,10 @@ const app = createApp({
 });
 
 const port = Number(process.env.PORT ?? 8787);
-const serveur = serve({ fetch: app.fetch, port });
+// Par défaut, seul ce PC peut joindre l'API (en mode local, les textes sont ouverts).
+// Pour un serveur en ligne : LUXLECTIO_HOTE=0.0.0.0, avec des clés (LUXLECTIO_OWNER_KEYS).
+const hote = process.env.LUXLECTIO_HOTE ?? "127.0.0.1";
+const serveur = serve({ fetch: app.fetch, port, hostname: hote });
 serveur.on("error", (err: NodeJS.ErrnoException) => {
   if (err.code === "EADDRINUSE") {
     console.error(`Le port ${port} est déjà utilisé : une ancienne API tourne encore.`);
@@ -56,7 +59,7 @@ serveur.on("error", (err: NodeJS.ErrnoException) => {
   throw err;
 });
 serveur.on("listening", () => {
-  console.log(`Lux Lectio — http://localhost:${port}/`);
+  console.log(`Lux Lectio — http://${hote === "0.0.0.0" ? "localhost" : hote}:${port}/${hote === "127.0.0.1" ? " (visible de ce PC seulement)" : ""}`);
   console.log(`Textes liturgiques : ${Object.keys(zones).join(", ") || `aucun (dossier ${dossierTextes} introuvable)`}`);
   console.log(`Bible, magistère, saints : ${contenus ? dossierContenus : `aucun (dossier ${dossierContenus} introuvable)`}`);
   console.log(cleAdmin ? `Console d'administration : activée (corrections dans ${dossierCorrections})` : "Console d'administration : désactivée (LUXLECTIO_ADMIN_KEY non définie)");

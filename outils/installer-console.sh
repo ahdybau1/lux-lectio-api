@@ -39,6 +39,9 @@ for VAR in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
   fi
 done
 
+# L'API n'écoute plus que sur ce PC (127.0.0.1) : adresse mise à jour dans un ancien .env.local.
+sed -i 's#^LUXLECTIO_API_URL=http://localhost:8787#LUXLECTIO_API_URL=http://127.0.0.1:8787#' "$ADMIN/.env.local"
+
 echo "== Compilation de l'API"
 (cd "$API" && npm install --no-fund --no-audit && npm run build)
 echo "== Compilation de la console"
