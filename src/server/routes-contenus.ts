@@ -7,15 +7,18 @@
 import type { Hono } from "hono";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { PAPES, SOURCE_PAPES } from "../donnees/papes.js";
-import { PRIERES, CATEGORIES_PRIERES } from "../donnees/prieres.js";
+import { CATEGORIES_PRIERES } from "../donnees/prieres.js";
 import { liturgicalDay } from "../calendar.js";
 import { CALENDRIER_DE_ZONE } from "../calendars.js";
 import { GENERAL_ROMAN_CALENDAR } from "../sanctoral.js";
 import type { Element, DocumentLu } from "../outils/importer-contenus.js";
 import { CONCILES } from "../outils/collecte/conciles.js";
+import { ContenusEdites } from "../contenus/edites.js";
 
 interface Options {
   contenus?: LecteurContenus;
+  /** Contenus avec les modifications de la console (sinon : données collectées seules). */
+  edites?: ContenusEdites;
   /** Vrai si la requête peut recevoir des textes sous droits (AELF, Saint-Siège). */
   autorise: (cleApi: string | undefined) => boolean;
 }
@@ -55,6 +58,7 @@ function plage(elements: Element[], de: number, a: number): Element[] {
 const sansAccent = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function routesContenus(app: Hono, options: Options) {
+  const edites = options.edites ?? new ContenusEdites(options.contenus, undefined);
   const { contenus } = options;
   const absent = (quoi: string) => ({ error: "contenu_absent", message: `${quoi} : contenus non chargés sur ce serveur (LUXLECTIO_CONTENUS)` });
   const licence = { error: "licence_requise", message: "clé d'API requise pour ce texte" };
@@ -149,7 +153,7 @@ export function routesContenus(app: Hono, options: Options) {
   type FicheDoc = { id: string; titre: string; genre?: string; date?: string; langue?: string };
   type FichePape = Record<string, unknown> & { image?: { local?: string; miniature?: string }; description?: string; ecrits?: number };
   const documentsDe = (id: string) => contenus?.lire<{ documents: FicheDoc[] }>(`magistere/papes/${id}/index.json`)?.documents ?? [];
-  const fichePape = (id: string) => contenus?.lire<FichePape>(`papes/${id}.json`) ?? null;
+  const fichePape = (id: string) => edites.fichePape(id) as FichePape | null;
   const ecritsDe = (auteur: string) => contenus?.lire<{ oeuvres: { id: string; titre: string; langue: string; url: string }[] }>(`ecrits/${auteur}/index.json`)?.oeuvres ?? [];
   const portrait = (im?: { local?: string; miniature?: string }) => (im?.local ? `/media/${im.local}` : im?.miniature);
 
@@ -257,7 +261,7 @@ export function routesContenus(app: Hono, options: Options) {
   };
   type Saints = { source: string; saints: Saint[]; parDate: Record<string, string[]> };
   const avecPortrait = (s: Saint) => ({ ...s, portrait: portrait(s.image) });
-  const saints = () => contenus?.lire<Saints>("saints/saints.json") ?? null;
+  const saints = () => edites.saints() as Saints | null;
 
   app.get("/v1/saints/jour/:date", (c) => {
     const date = c.req.param("date");
@@ -287,7 +291,7 @@ export function routesContenus(app: Hono, options: Options) {
   app.get("/v1/saints/:id", (c) => {
     const s = saints()?.saints.find((x) => x.id === c.req.param("id"));
     if (!s) return c.json({ error: "introuvable", message: "saint inconnu" }, 404);
-    const biographie = ID.test(s.id) ? contenus?.lire(`saints/biographies/${s.id}.json`) ?? null : null;
+    const biographie = edites.biographieSaint(s as never);
     return c.json({ ...avecPortrait(s), biographie, ecrits: ecritsDe(s.id), citations: citationsDe(s.id) });
   });
 
@@ -312,7 +316,7 @@ export function routesContenus(app: Hono, options: Options) {
 
   // --- Citations ----------------------------------------------------------
   type Cit = { id: string; auteur: string; auteurNom: string; type: string; texte: string; reference: string; oeuvre?: string; source: string; licence: string };
-  const citations = () => contenus?.lire<{ source: string; citations: Cit[] }>("citations/citations.json") ?? null;
+  const citations = () => edites.citations() as { source: string; citations: Cit[] } | null;
   const citationsDe = (auteur: string) => citations()?.citations.filter((x) => x.auteur === auteur) ?? [];
   /** Choix stable pour une date : la même citation toute la journée. */
   const auHasard = <T>(liste: T[], graine: string): T | undefined => {
@@ -350,27 +354,20 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   // --- Prières ------------------------------------------------------------
-  type PriereC = { id: string; titre: string; categorie: string; francais?: string[]; latin?: string[]; source: string; url?: string; droits: string };
-  const collectees = () => contenus?.lire<{ prieres: PriereC[] }>("prieres/collectees.json")?.prieres ?? [];
-
   app.get("/v1/prieres", (c) => {
-    const autres = collectees();
+    const toutes = edites.prieres();
     const categories: Record<string, string> = { ...CATEGORIES_PRIERES };
-    for (const p of autres) categories[p.categorie] ??= p.categorie;
+    for (const p of toutes) categories[p.categorie] ??= p.categorie;
     const q = sansAccent(c.req.query("q") ?? "");
-    const toutes = [
-      ...PRIERES.map(({ id, titre, categorie }) => ({ id, titre, categorie })),
-      ...autres.map(({ id, titre, categorie }) => ({ id, titre, categorie })),
-    ].filter((p) => !q || sansAccent(p.titre).includes(q));
-    return c.json({ categories, nombre: toutes.length, prieres: toutes });
+    const liste = toutes.map(({ id, titre, categorie }) => ({ id, titre, categorie })).filter((p) => !q || sansAccent(p.titre).includes(q));
+    return c.json({ categories, nombre: liste.length, prieres: liste });
   });
 
   app.get("/v1/prieres/:id", (c) => {
-    const p = PRIERES.find((x) => x.id === c.req.param("id"));
-    if (p) return c.json(p);
-    const k = collectees().find((x) => x.id === c.req.param("id"));
+    const k = edites.prieres().find((x) => x.id === c.req.param("id"));
     if (!k) return c.json({ error: "introuvable", message: "prière inconnue" }, 404);
-    if (sousDroits(k) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
-    return c.json({ ...k, reference: [k.source, k.droits].filter(Boolean).join(" — ") });
+    if (sousDroits({ droits: k.droits, source: k.source }) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
+    const { origine: _o, ...p } = k;
+    return c.json({ ...p, reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined) });
   });
 }

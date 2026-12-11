@@ -19,6 +19,8 @@ import { pageBible, pageMagistere, pagePrieres, pageSaints } from "./pages-conte
 import { routesContenus } from "./routes-contenus.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { Corrections, DepotCorrige } from "../textes/corrections.js";
+import { Surcharges } from "../contenus/surcharges.js";
+import { ContenusEdites } from "../contenus/edites.js";
 import { routesAdmin } from "./routes-admin.js";
 
 export interface AppConfig {
@@ -36,6 +38,8 @@ export interface AppConfig {
   cleAdmin?: string;
   dossierTextes?: string;
   corrections?: Corrections;
+  /** Modifications des contenus (saints, prières, citations, papes) faites dans la console. */
+  surcharges?: Surcharges;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -219,8 +223,11 @@ export function createApp(config: AppConfig) {
     return c.json(texte);
   });
 
-  routesContenus(app, { contenus: config.contenus, autorise: proprietaire });
+  const edites = new ContenusEdites(config.contenus, config.surcharges);
+  routesContenus(app, { contenus: config.contenus, edites, autorise: proprietaire });
   routesAdmin(app, {
+    edites,
+    surcharges: config.surcharges,
     cleAdmin: config.cleAdmin,
     dossierTextes: config.dossierTextes,
     corrections: config.corrections,

@@ -12,7 +12,8 @@ import { join } from "node:path";
 import type { Ressource, TexteStocke } from "./composer.js";
 import type { DepotTextes } from "./depot.js";
 
-export type StatutCorrection = "brouillon" | "valide";
+/** brouillon : sans effet ; valide : remplace le texte AELF ; masque : le texte n'est plus servi. */
+export type StatutCorrection = "brouillon" | "valide" | "masque";
 
 export interface Correction extends TexteStocke {
   statut: StatutCorrection;
@@ -43,7 +44,7 @@ export class Corrections {
     const p = this.chemin(zone, c.ressource, c.cle);
     mkdirSync(join(p, ".."), { recursive: true });
     writeFileSync(p, JSON.stringify(c, null, 2));
-    this.journal({ action: c.statut === "valide" ? "valider" : "brouillon", zone, ressource: c.ressource, cle: c.cle, auteur: c.auteur, origine: c.origine });
+    this.journal({ action: c.statut === "valide" ? "valider" : c.statut === "masque" ? "masquer" : "brouillon", zone, ressource: c.ressource, cle: c.cle, auteur: c.auteur, origine: c.origine });
   }
 
   supprimer(zone: string, ressource: string, cle: string, auteur: string): boolean {
@@ -99,10 +100,15 @@ export class DepotCorrige implements DepotTextes {
     const c = this.corrections.lire(this.zone, ressource, cle);
     return c?.statut === "valide" ? c : null;
   }
+  private masque(ressource: Ressource, cle: string): boolean {
+    return this.corrections.lire(this.zone, ressource, cle)?.statut === "masque";
+  }
   a(ressource: Ressource, cle: string): boolean {
+    if (this.masque(ressource, cle)) return false;
     return (this.base?.a(ressource, cle) ?? false) || this.valide(ressource, cle) !== null;
   }
   lire(ressource: Ressource, cle: string): TexteStocke | null {
+    if (this.masque(ressource, cle)) return null;
     const c = this.valide(ressource, cle);
     if (c) {
       const { statut: _s, origine: _o, modifie, auteur: _a, note: _n, versionChoisie: _v, ...texte } = c;
