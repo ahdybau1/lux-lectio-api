@@ -49,6 +49,8 @@ export interface AppConfig {
   origines?: string[];
   /** Requêtes publiques par minute et par client (adresse IP ou clé). 0 ou absent : pas de limite. */
   limiteParMinute?: number;
+  /** Textes sous droits ouverts à tous (autorisation de diffusion obtenue), clé ou non. */
+  textesPublics?: boolean;
   /** Gestion du serveur depuis la console (import des données, mise à jour). */
   serveur?: OptionsServeur;
 }
@@ -158,7 +160,7 @@ export function createApp(config: AppConfig) {
     const day = liturgicalDay(date, calendar);
 
     const key = c.req.header("x-api-key");
-    const mayReadThirdParty = key !== undefined && (ownerKeys.has(key) || (config.clesApi?.valide(key) ?? false));
+    const mayReadThirdParty = !!config.textesPublics || (key !== undefined && (ownerKeys.has(key) || (config.clesApi?.valide(key) ?? false)));
     if (!mayReadThirdParty) {
       return c.json({ date, liturgicalDay: day, texts: null, textStatus: "license_required" });
     }
@@ -177,7 +179,7 @@ export function createApp(config: AppConfig) {
   // Jour complet : célébration, texte par défaut et autres textes possibles, messe et offices.
 
   // Sans clé configurée (usage local), tout est ouvert ; en ligne, les textes demandent une clé.
-  const ouvert = ownerKeys.size === 0;
+  const ouvert = !!config.textesPublics || ownerKeys.size === 0;
   // Clés des applications (console) : acceptées en plus des clés du propriétaire.
   const proprietaire = (cle: string | undefined) => ouvert || (cle !== undefined && (ownerKeys.has(cle) || (config.clesApi?.valide(cle) ?? false)));
   const zonesBrutes = config.zones ?? {};

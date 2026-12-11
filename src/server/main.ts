@@ -42,6 +42,7 @@ const app = createApp({
   clesApi: new ClesApi(dossierCorrections),
   origines: (process.env.LUXLECTIO_ORIGINES ?? "*").split(",").map((o) => o.trim()).filter(Boolean),
   limiteParMinute: Number(process.env.LUXLECTIO_LIMITE ?? 0),
+  textesPublics: process.env.LUXLECTIO_TEXTES_PUBLICS === "1",
   serveur: { dossierDonnees: donnees, commandeMaj: process.env.LUXLECTIO_COMMANDE_MAJ || undefined },
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
@@ -67,5 +68,5 @@ serveur.on("listening", () => {
   console.log(`Textes liturgiques : ${Object.keys(zones).join(", ") || `aucun (dossier ${dossierTextes} introuvable)`}`);
   console.log(`Bible, magistère, saints : ${contenus ? dossierContenus : `aucun (dossier ${dossierContenus} introuvable)`}`);
   console.log(cleAdmin ? `Console d'administration : activée (corrections dans ${dossierCorrections})` : "Console d'administration : désactivée (LUXLECTIO_ADMIN_KEY non définie)");
-  console.log(cles.length ? "Mode en ligne : les textes demandent une clé d'API." : "Mode local : textes ouverts, aucune clé à saisir.");
+  console.log(process.env.LUXLECTIO_TEXTES_PUBLICS === "1" ? "Textes ouverts à tous (diffusion autorisée)." : cles.length ? "Mode en ligne : les textes demandent une clé d'API." : "Mode local : textes ouverts, aucune clé à saisir.");
 });
