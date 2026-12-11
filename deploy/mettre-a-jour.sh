@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Récupère la dernière version des deux dépôts, compile et redémarre (lancé par la console ou à l'installation).
+set -euo pipefail
+RACINE=/opt/luxlectio
+UTIL=luxlectio
+JOURNAL=/var/lib/luxlectio/mise-a-jour.log
+exec > >(tee -a "$JOURNAL") 2>&1
+echo "=== $(date -Is) mise à jour"
+export NODE_OPTIONS=--max-old-space-size=1536 NEXT_TELEMETRY_DISABLED=1
+for depot in lux-lectio-api lux-lectio-admin; do
+  sudo -u "$UTIL" git -C "$RACINE/$depot" pull -q --ff-only
+done
+cd "$RACINE/lux-lectio-api" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --loglevel=error && sudo -u "$UTIL" -E npm run build
+cd "$RACINE/lux-lectio-admin" && sudo -u "$UTIL" -E npm ci --no-audit --no-fund --loglevel=error && sudo -u "$UTIL" -E npx next build
+install -m 755 "$RACINE/lux-lectio-api/deploy/mettre-a-jour.sh" /usr/local/bin/luxlectio-mettre-a-jour
+systemctl restart luxlectio-api luxlectio-console 2>/dev/null || true
+echo "=== $(date -Is) terminé"
