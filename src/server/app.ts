@@ -20,6 +20,7 @@ import { routesContenus } from "./routes-contenus.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { Corrections, DepotCorrige } from "../textes/corrections.js";
 import { Surcharges } from "../contenus/surcharges.js";
+import { ClesApi } from "./cles-api.js";
 import { ContenusEdites } from "../contenus/edites.js";
 import { routesAdmin } from "./routes-admin.js";
 
@@ -40,6 +41,8 @@ export interface AppConfig {
   corrections?: Corrections;
   /** Modifications des contenus (saints, prières, citations, papes) faites dans la console. */
   surcharges?: Surcharges;
+  /** Clés d'API des applications, créées dans la console. */
+  clesApi?: ClesApi;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,7 +108,7 @@ export function createApp(config: AppConfig) {
     const day = liturgicalDay(date, calendar);
 
     const key = c.req.header("x-api-key");
-    const mayReadThirdParty = key !== undefined && ownerKeys.has(key);
+    const mayReadThirdParty = key !== undefined && (ownerKeys.has(key) || (config.clesApi?.valide(key) ?? false));
     if (!mayReadThirdParty) {
       return c.json({ date, liturgicalDay: day, texts: null, textStatus: "license_required" });
     }
@@ -125,7 +128,8 @@ export function createApp(config: AppConfig) {
 
   // Sans clé configurée (usage local), tout est ouvert ; en ligne, les textes demandent une clé.
   const ouvert = ownerKeys.size === 0;
-  const proprietaire = (cle: string | undefined) => ouvert || (cle !== undefined && ownerKeys.has(cle));
+  // Clés des applications (console) : acceptées en plus des clés du propriétaire.
+  const proprietaire = (cle: string | undefined) => ouvert || (cle !== undefined && (ownerKeys.has(cle) || (config.clesApi?.valide(cle) ?? false)));
   const zonesBrutes = config.zones ?? {};
   // Les corrections validées dans la console passent avant les textes convertis.
   const zones: Record<string, DepotTextes> = config.corrections
@@ -228,6 +232,7 @@ export function createApp(config: AppConfig) {
   routesAdmin(app, {
     edites,
     surcharges: config.surcharges,
+    clesApi: config.clesApi,
     cleAdmin: config.cleAdmin,
     dossierTextes: config.dossierTextes,
     corrections: config.corrections,

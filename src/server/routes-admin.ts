@@ -6,7 +6,7 @@
  * Copyright (c) 2026 Ahoufack Dylanne Baudouin. Tous droits réservés.
  */
 
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { timingSafeEqual } from "node:crypto";
@@ -15,9 +15,11 @@ import type { DepotTextes } from "../textes/depot.js";
 import { type Correction, Corrections, DepotCorrige } from "../textes/corrections.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import type { Conflit } from "../outils/convertir-aelf.js";
-import { type ContenusEdites } from "../contenus/edites.js";
+import { type ContenusEdites, cheminsCollection, idSurchargeDocument } from "../contenus/edites.js";
+import { CONCILES } from "../outils/collecte/conciles.js";
 import { type Surcharges, TYPES_EDITABLES, type TypeEditable } from "../contenus/surcharges.js";
 import { PAPES } from "../donnees/papes.js";
+import type { ClesApi } from "./cles-api.js";
 
 export interface OptionsAdmin {
   cleAdmin?: string;
@@ -29,6 +31,7 @@ export interface OptionsAdmin {
   contenus?: LecteurContenus;
   edites?: ContenusEdites;
   surcharges?: Surcharges;
+  clesApi?: ClesApi;
 }
 
 /** Champs modifiables par type de contenu (le reste est ignoré). */
@@ -37,8 +40,9 @@ const CHAMPS: Record<TypeEditable, string[]> = {
   prieres: ["titre", "categorie", "francais", "latin", "reference", "source", "aRelire"],
   citations: ["auteur", "auteurNom", "texte", "reference", "oeuvre"],
   papes: ["description", "nomCivil", "naissance", "mort", "biographieTexte", "imageUrl", "imageAuteur", "imageLicence", "imageSource"],
+  documents: ["titre", "genre", "date", "langue", "texte", "source", "droits"],
 };
-const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [] };
+const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [], documents: [] };
 
 function nettoyerDonnees(type: TypeEditable, brut: Record<string, unknown>): { donnees?: Record<string, unknown>; erreur?: string } {
   const d: Record<string, unknown> = {};
@@ -258,7 +262,7 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
   });
 
   // --- Contenus éditables : saints, prières, citations, papes ----------------------
-  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t);
+  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t) && t !== "documents";
   const sansAccent = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
   function listeType(type: TypeEditable): Record<string, unknown>[] {
@@ -350,6 +354,98 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
     if (!o.surcharges) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
     if (!typeValide(type) || !ID.test(id)) return c.json({ error: "bad_request", message: "identifiant invalide" }, 400);
     return o.surcharges.retablir(type, id, auteur(c.req.header("x-admin-auteur"))) ? c.json({ ok: true }) : c.json({ error: "introuvable", message: "aucune modification" }, 404);
+  });
+
+  // --- Documents du magistère ------------------------------------------------------
+  app.get("/v1/admin/collections", (c) => {
+    const e = o.edites;
+    const n = (col: string) => e?.documents(col).length ?? 0;
+    return c.json({
+      collections: [
+        ...PAPES.filter((p) => p.dossierDocuments).map((p) => ({ id: `papes_${p.id}`, nom: `${p.nom} — documents`, groupe: "Papes", nombre: n(`papes_${p.id}`) })),
+        ...CONCILES.map((k) => ({ id: `conciles_${k.id}`, nom: `${k.nom} (${k.dates})`, groupe: "Conciles", nombre: n(`conciles_${k.id}`) })),
+        { id: "doctrine", nom: "Dicastère pour la Doctrine de la Foi", groupe: "Curie romaine", nombre: n("doctrine") },
+      ],
+    });
+  });
+
+  app.get("/v1/admin/documents/:collection", (c) => {
+    const col = c.req.param("collection");
+    if (!cheminsCollection(col) || !o.edites) return c.json({ error: "bad_request", message: "collection inconnue" }, 400);
+    const q = sansAccent(c.req.query("q") ?? "");
+    const filtre = c.req.query("filtre");
+    const liste = o.edites
+      .documents(col, true)
+      .filter((d) => (!q || sansAccent(`${d.titre} ${d.genre ?? ""}`).includes(q)) && (filtre === "masques" ? d.supprime : filtre === "modifies" ? d.origine !== "collecte" && !d.supprime : true));
+    return c.json({ collection: col, nombre: liste.length, documents: liste.map(({ id, titre, genre, date, langue, origine, supprime }) => ({ id, titre, genre, date, langue, origine, supprime: !!supprime })) });
+  });
+
+  app.get("/v1/admin/documents/:collection/:id", (c) => {
+    const { collection, id } = c.req.param();
+    if (!cheminsCollection(collection) || !ID.test(id) || !o.edites) return c.json({ error: "bad_request", message: "identifiant invalide" }, 400);
+    const surcharge = o.surcharges?.lire("documents", idSurchargeDocument(collection, id)) ?? null;
+    const fiche = o.edites.documents(collection, true).find((d) => d.id === id) ?? null;
+    const doc = o.edites.document(collection, id);
+    if (!fiche && !surcharge) return c.json({ error: "introuvable", message: "document inconnu" }, 404);
+    const elements = (doc?.elements as { type: string; numero?: string; texte: string }[] | undefined) ?? [];
+    return c.json({ collection, id, fiche, surcharge, nombreElements: elements.length, apercu: elements.slice(0, 40), source: doc?.source ?? null, droits: doc?.droits ?? null });
+  });
+
+  const ecrireDocument = async (c: Context, collection: string, id: string, nouveau: boolean) => {
+    if (!o.surcharges || !o.edites) return c.json({ error: "indisponible", message: "dossier des corrections non configuré" }, 503);
+    const corps = ((await c.req.json().catch(() => ({}))) as { donnees?: Record<string, unknown> }).donnees ?? {};
+    const { donnees, erreur } = nettoyerDonnees("documents", corps);
+    if (erreur) return c.json({ error: "bad_request", message: erreur }, 400);
+    if (nouveau && (!donnees!.titre || !donnees!.texte)) return c.json({ error: "bad_request", message: "titre et texte obligatoires pour un nouveau document" }, 400);
+    if (donnees!.date && !/^\d{4}(-\d{2}-\d{2})?$/.test(String(donnees!.date))) return c.json({ error: "bad_request", message: "date au format AAAA-MM-JJ" }, 400);
+    const s = o.surcharges.enregistrer("documents", idSurchargeDocument(collection, id), donnees!, auteur(c.req.header("x-admin-auteur")));
+    return c.json({ ok: true, id, surcharge: s }, nouveau ? 201 : 200);
+  };
+
+  app.post("/v1/admin/documents/:collection", async (c) => {
+    const col = c.req.param("collection");
+    if (!cheminsCollection(col) || !o.edites) return c.json({ error: "bad_request", message: "collection inconnue" }, 400);
+    const brut = ((await c.req.raw.clone().json().catch(() => ({}))) as { donnees?: { titre?: string; date?: string } }).donnees ?? {};
+    const existants = new Set(o.edites.documents(col, true).map((d) => d.id));
+    const base = `${brut.date ? String(brut.date).slice(0, 10) + "-" : ""}${slugId(String(brut.titre ?? "document"))}`;
+    let id = base;
+    for (let i = 2; existants.has(id); i++) id = `${base}-${i}`;
+    return ecrireDocument(c, col, id, true);
+  });
+
+  app.put("/v1/admin/documents/:collection/:id", async (c) => {
+    const { collection, id } = c.req.param();
+    if (!cheminsCollection(collection) || !ID.test(id)) return c.json({ error: "bad_request", message: "identifiant invalide" }, 400);
+    return ecrireDocument(c, collection, id, false);
+  });
+
+  app.delete("/v1/admin/documents/:collection/:id", (c) => {
+    const { collection, id } = c.req.param();
+    if (!o.surcharges || !o.edites || !cheminsCollection(collection) || !ID.test(id)) return c.json({ error: "bad_request", message: "identifiant invalide" }, 400);
+    const collecte = o.edites.documentsCollectes(collection).some((d) => d.id === id);
+    o.surcharges.supprimer("documents", idSurchargeDocument(collection, id), auteur(c.req.header("x-admin-auteur")), collecte);
+    return c.json({ ok: true });
+  });
+
+  app.post("/v1/admin/documents/:collection/:id/retablir", (c) => {
+    const { collection, id } = c.req.param();
+    if (!o.surcharges || !cheminsCollection(collection) || !ID.test(id)) return c.json({ error: "bad_request", message: "identifiant invalide" }, 400);
+    return o.surcharges.retablir("documents", idSurchargeDocument(collection, id), auteur(c.req.header("x-admin-auteur"))) ? c.json({ ok: true }) : c.json({ error: "introuvable", message: "aucune modification" }, 404);
+  });
+
+  // --- Clés d'API des applications ------------------------------------------------
+  app.get("/v1/admin/cles", (c) => c.json({ cles: (o.clesApi?.liste() ?? []).map(({ empreinte: _e, ...f }) => f) }));
+  app.post("/v1/admin/cles", async (c) => {
+    if (!o.clesApi) return c.json({ error: "indisponible", message: "gestion des clés non configurée" }, 503);
+    const { nom } = (await c.req.json().catch(() => ({}))) as { nom?: string };
+    if (!nom || !String(nom).trim()) return c.json({ error: "bad_request", message: "nom de l'application obligatoire" }, 400);
+    const { cle, fiche } = o.clesApi.creer(String(nom).trim(), auteur(c.req.header("x-admin-auteur")));
+    const { empreinte: _e, ...f } = fiche;
+    return c.json({ cle, fiche: f }, 201);
+  });
+  app.delete("/v1/admin/cles/:id", (c) => {
+    if (!o.clesApi) return c.json({ error: "indisponible", message: "gestion des clés non configurée" }, 503);
+    return o.clesApi.revoquer(c.req.param("id")) ? c.json({ ok: true }) : c.json({ error: "introuvable", message: "clé inconnue ou déjà révoquée" }, 404);
   });
 
   app.get("/v1/admin/historique", (c) => c.json({ historique: corrections?.historique(Number(c.req.query("limite") ?? 200)) ?? [] }));

@@ -84,8 +84,8 @@ export class ContenusEdites {
   private cacheSaints: { v: number; base: unknown; r: { source: string; note?: string; saints: Saint[]; parDate: Record<string, string[]> } } | null = null;
 
   constructor(
-    private contenus: LecteurContenus | undefined,
-    private surcharges: Surcharges | undefined,
+    readonly contenus: LecteurContenus | undefined,
+    readonly surcharges: Surcharges | undefined,
   ) {}
 
   // --- Saints -----------------------------------------------------------------
@@ -168,4 +168,96 @@ export class ContenusEdites {
     if (typeof d.imageUrl === "string" && d.imageUrl) d.image = { miniature: d.imageUrl, original: d.imageUrl, auteur: d.imageAuteur, licence: d.imageLicence, page: d.imageSource };
     return { ...(base ?? { id }), ...d, origine: "modifie" };
   }
+}
+
+// --- Documents du magistère (papes, conciles, Doctrine de la Foi) ---------------------
+
+export interface FicheDocument {
+  id: string;
+  titre: string;
+  genre?: string;
+  date?: string;
+  langue?: string;
+  url?: string;
+  origine?: Origine;
+  supprime?: boolean;
+  [k: string]: unknown;
+}
+
+/** Collections de documents : « papes_francois », « conciles_trente », « doctrine ». */
+export function cheminsCollection(collection: string): { index: string; cleIndex: "documents" | "liste"; doc: (id: string) => string } | null {
+  let m: RegExpExecArray | null;
+  if ((m = /^papes_([a-z0-9-]+)$/.exec(collection))) return { index: `magistere/papes/${m[1]}/index.json`, cleIndex: "documents", doc: (id) => `magistere/papes/${m![1]}/${id}.json` };
+  if ((m = /^conciles_([a-z0-9-]+)$/.exec(collection))) return { index: `conciles/${m[1]}/documents.json`, cleIndex: "liste", doc: (id) => `conciles/${m![1]}/${id}.json` };
+  if (collection === "doctrine") return { index: "magistere/doctrine-foi/index.json", cleIndex: "documents", doc: (id) => `magistere/doctrine-foi/${id}.json` };
+  return null;
+}
+
+export const idSurchargeDocument = (collection: string, doc: string) => `${collection}--${doc}`;
+
+declare module "./edites.js" {
+  interface ContenusEdites {
+    documentsCollectes(collection: string): FicheDocument[];
+    documents(collection: string, avecSupprimes?: boolean): FicheDocument[];
+    document(collection: string, id: string): Record<string, unknown> | null;
+  }
+}
+
+ContenusEdites.prototype.documentsCollectes = function (this: ContenusEdites, collection: string): FicheDocument[] {
+  const c = cheminsCollection(collection);
+  const lecteur = (this as unknown as { contenus?: LecteurContenus }).contenus;
+  if (!c || !lecteur) return [];
+  const brut = lecteur.lire<FicheDocument[] | { documents: FicheDocument[] }>(c.index);
+  let liste = Array.isArray(brut) ? brut : (brut?.documents ?? []);
+  if (liste.length === 0 && collection === "conciles_vatican-ii") liste = lecteur.lire<{ documents: FicheDocument[] }>("magistere/vatican-ii/index.json")?.documents ?? [];
+  return liste;
+};
+
+ContenusEdites.prototype.documents = function (this: ContenusEdites, collection: string, avecSupprimes = false): FicheDocument[] {
+  const base = this.documentsCollectes(collection);
+  const surch = (this as unknown as { surcharges?: Surcharges }).surcharges;
+  if (!surch) return base;
+  const prefixe = `${collection}--`;
+  // Surcharges de cette collection seulement, ramenées à l'identifiant du document.
+  const res: FicheDocument[] = [];
+  const parId = new Map<string, { donnees: Record<string, unknown>; supprime?: boolean }>();
+  for (const [id, s] of surch.tout("documents")) if (id.startsWith(prefixe)) parId.set(id.slice(prefixe.length), s);
+  const vus = new Set<string>();
+  for (const d of base) {
+    vus.add(d.id);
+    const s = parId.get(d.id);
+    if (!s) res.push({ ...d, origine: "collecte" });
+    else if (s.supprime) {
+      if (avecSupprimes) res.push({ ...d, ...champsFiche(s.donnees), origine: "modifie", supprime: true });
+    } else res.push({ ...d, ...champsFiche(s.donnees), origine: "modifie" });
+  }
+  for (const [id, s] of parId) {
+    if (vus.has(id) || (s.supprime && !avecSupprimes)) continue;
+    res.push({ id, titre: String(s.donnees.titre ?? id), ...champsFiche(s.donnees), origine: "ajoute", ...(s.supprime ? { supprime: true } : {}) });
+  }
+  return res.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+};
+
+ContenusEdites.prototype.document = function (this: ContenusEdites, collection: string, id: string): Record<string, unknown> | null {
+  const c = cheminsCollection(collection);
+  if (!c || !/^[\w-]{1,120}$/.test(id)) return null;
+  const lecteur = (this as unknown as { contenus?: LecteurContenus }).contenus;
+  let base = lecteur?.lire<Record<string, unknown>>(c.doc(id)) ?? null;
+  if (!base && collection === "conciles_vatican-ii") base = lecteur?.lire<Record<string, unknown>>(`magistere/vatican-ii/${id}.json`) ?? null;
+  const s = (this as unknown as { surcharges?: Surcharges }).surcharges?.lire("documents", idSurchargeDocument(collection, id));
+  if (!s) return base;
+  if (s.supprime) return null;
+  const d = s.donnees;
+  const elements = typeof d.texte === "string" && d.texte.trim() ? paragraphes(d.texte).map((t) => (/^#{1,3}\s/.test(t) ? { type: "titre", niveau: 2, texte: t.replace(/^#+\s*/, "") } : /^(\d{1,4})\.\s/.test(t) ? { type: "paragraphe", numero: /^(\d{1,4})\./.exec(t)![1], texte: t.replace(/^\d{1,4}\.\s*/, "") } : { type: "paragraphe", texte: t })) : undefined;
+  return {
+    ...(base ?? { id, source: String(d.source ?? "Lux Lectio"), droits: String(d.droits ?? "") }),
+    ...champsFiche(d),
+    ...(elements ? { elements } : {}),
+  };
+};
+
+function champsFiche(d: Record<string, unknown>): Partial<FicheDocument> {
+  const r: Partial<FicheDocument> = {};
+  for (const k of ["titre", "genre", "date", "langue", "source", "droits"]) if (typeof d[k] === "string" && (d[k] as string).trim()) (r as Record<string, unknown>)[k] = d[k];
+  return r;
 }
