@@ -287,3 +287,13 @@ describe("API publique : recherche, CORS, limite de débit", () => {
     expect((await absent.json()).error).toBe("introuvable");
   });
 });
+
+describe("textes publics", () => {
+  it("ouvre la Bible à tous quand la diffusion est autorisée", async () => {
+    const contenus = new ContenusMemoire({ "bible/aelf/Jn/1.json": { livre: "Jn", chapitre: "1", versets: [{ n: "1", texte: "Au commencement était le Verbe" }] } });
+    const ferme = createApp({ fetch, contenus, ownerKeys: ["cle"] });
+    expect((await ferme.request("/v1/bible/Jn/1")).status).toBe(401);
+    const ouvert = createApp({ fetch, contenus, ownerKeys: ["cle"], textesPublics: true });
+    expect((await ouvert.request("/v1/bible/Jn/1")).status).toBe(200);
+  });
+});
