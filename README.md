@@ -196,3 +196,17 @@ Règle de choix : la célébration retenue par le calendrier donne la clé par d
 - Lancer le convertisseur sur toute l'archive (2016-2027) et relire les conflits.
 - Office : la règle de la semaine du psautier pendant le temps de Noël.
 - Étendue exacte de l'autorisation AELF (affichage dans l'application, hors connexion).
+
+## En ligne (serveur Azure)
+
+| Adresse | Rôle |
+| --- | --- |
+| https://luxlectio.org | site public (pour l'instant le lecteur liturgique ; plus tard l'application) |
+| https://admin.luxlectio.org | console d'administration |
+| https://api.luxlectio.org | API (`/v1/...`) et ses pages |
+
+- Serveur Ubuntu (Azure for Students, Espagne centrale), installé par `deploy/installer-serveur.sh`, domaine branché par `deploy/configurer-domaines.sh`.
+- API et console tournent comme services (`luxlectio-api`, `luxlectio-console`) derrière Caddy, qui gère le https.
+- Réglages et clés : `/etc/luxlectio/*.env` (jamais sur GitHub). Données : `/var/lib/luxlectio/donnees`.
+- Mise à jour : bouton « Mettre à jour » de la page Serveur de la console (récupère GitHub, compile, redémarre).
+- Données : page Serveur → importer une archive ZIP de `textes`, `contenus` et `corrections`.
