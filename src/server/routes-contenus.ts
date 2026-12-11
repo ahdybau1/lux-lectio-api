@@ -71,7 +71,7 @@ export function routesContenus(app: Hono, options: Options) {
   // --- Images (miniatures des saints et des papes) ------------------------
   app.get("/media/*", (c) => {
     const chemin = decodeURIComponent(c.req.path.replace(/^\/media\//, ""));
-    if (!/^images\/(saints|papes)\/[\w.-]+\.(jpg|png|gif|webp|svg)$/i.test(chemin)) return c.notFound();
+    if (!/^images\/(saints|papes|fetes)\/[\w.-]+\.(jpg|png|gif|webp|svg)$/i.test(chemin)) return c.notFound();
     const b = contenus?.binaire?.(chemin);
     if (!b) return c.notFound();
     const ext = chemin.split(".").pop()!.toLowerCase();
