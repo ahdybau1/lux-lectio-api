@@ -89,6 +89,17 @@ Le serveur trouve seul `../lux-lectio-donnees/textes` et `../lux-lectio-donnees/
 
 Sans `LUXLECTIO_OWNER_KEYS`, tout est ouvert (usage local). En ligne, ajouter `LUXLECTIO_OWNER_KEYS="cle1,cle2"` : les textes sous droits (AELF, Saint-Siège) ne sont servis qu'avec l'en-tête `x-api-key`.
 
+## Console d'administration : installation et lancement en une commande
+
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
+git pull
+npm run console
+npm run tout
+```
+
+`npm run console` installe ou met à jour la console à côté de l'API (`../lux-lectio-admin`), crée la clé d'administration dans `.env` (jamais envoyé sur GitHub), la recopie dans la console et compile les deux. `npm run tout` lance l'API (http://localhost:8787/) et la console (http://localhost:3001/) ; Ctrl+C arrête les deux.
+
 ## Console d'administration (API)
 
 Activée seulement si `LUXLECTIO_ADMIN_KEY` est définie (en-tête `x-admin-key`). Les corrections sont rangées dans `lux-lectio-donnees/corrections/{zone}/{ressource}/{clé}.json` ; une correction validée remplace le texte AELF, un brouillon ne change rien ; chaque action est inscrite dans `corrections/journal.jsonl`.

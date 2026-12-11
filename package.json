@@ -12,12 +12,14 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/server/main.js",
+    "start": "node --env-file-if-exists=.env dist/server/main.js",
     "convertir": "node dist/outils/convertir-aelf.js",
     "dev": "npm run build && node dist/server/main.js",
-    "lancer": "npm run build && node dist/server/main.js",
+    "lancer": "npm run build && npm start",
     "collecter": "node dist/outils/collecte/index.js",
-    "importer": "node dist/outils/importer-contenus.js"
+    "importer": "node dist/outils/importer-contenus.js",
+    "console": "bash outils/installer-console.sh",
+    "tout": "bash outils/lancer-tout.sh"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
