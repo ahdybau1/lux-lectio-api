@@ -4,7 +4,7 @@
 #   https://<domaine>        → site public (pour l'instant le lecteur de l'API ; plus tard l'application)
 #   https://admin.<domaine>  → console d'administration
 #   https://api.<domaine>    → API
-# L'ancienne adresse (ex. *.cloudapp.azure.com) renvoie vers la console.
+# L'ancienne adresse (ex. *.cloudapp.azure.com) reste une adresse de secours : console + API.
 set -euo pipefail
 DOMAINE="${1:?domaine attendu, ex. luxlectio.org}"
 ANCIEN="${2:-}"
@@ -52,7 +52,17 @@ if [ -n "$ANCIEN" ]; then
 cat >> /etc/caddy/Caddyfile <<CADDY
 
 $ANCIEN {
-	redir https://admin.$DOMAINE{uri} permanent
+	import commun
+	request_body {
+		max_size 16MB
+	}
+	@api path /v1/* /media/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
 }
 CADDY
 fi
