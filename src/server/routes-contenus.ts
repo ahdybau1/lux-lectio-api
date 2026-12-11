@@ -119,15 +119,16 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   app.get("/v1/magistere/doctrine-foi", (c) => {
-    const index = contenus?.lire("magistere/doctrine-foi/index.json");
-    return index ? c.json(index) : c.json(absent("Dicastère pour la Doctrine de la Foi"), 404);
+    const documents = edites.documents("doctrine");
+    if (!contenus?.lire("magistere/doctrine-foi/index.json") && documents.length === 0) return c.json(absent("Dicastère pour la Doctrine de la Foi"), 404);
+    return c.json({ titre: "Dicastère pour la Doctrine de la Foi", documents: documents.map(({ origine: _o, ...d }) => d) });
   });
 
   app.get("/v1/magistere/doctrine-foi/:id", (c) => {
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const id = c.req.param("id");
     if (!ID.test(id)) return c.json(invalide, 400);
-    const doc = contenus?.lire(`magistere/doctrine-foi/${id}.json`);
+    const doc = edites.document("doctrine", id);
     return doc ? c.json(doc) : c.json({ error: "introuvable", message: "document inconnu" }, 404);
   });
 
@@ -152,7 +153,7 @@ export function routesContenus(app: Hono, options: Options) {
   // --- Papes --------------------------------------------------------------
   type FicheDoc = { id: string; titre: string; genre?: string; date?: string; langue?: string };
   type FichePape = Record<string, unknown> & { image?: { local?: string; miniature?: string }; description?: string; ecrits?: number };
-  const documentsDe = (id: string) => contenus?.lire<{ documents: FicheDoc[] }>(`magistere/papes/${id}/index.json`)?.documents ?? [];
+  const documentsDe = (id: string) => edites.documents(`papes_${id}`) as FicheDoc[];
   const fichePape = (id: string) => edites.fichePape(id) as FichePape | null;
   const ecritsDe = (auteur: string) => contenus?.lire<{ oeuvres: { id: string; titre: string; langue: string; url: string }[] }>(`ecrits/${auteur}/index.json`)?.oeuvres ?? [];
   const portrait = (im?: { local?: string; miniature?: string }) => (im?.local ? `/media/${im.local}` : im?.miniature);
@@ -203,7 +204,7 @@ export function routesContenus(app: Hono, options: Options) {
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { id, doc } = c.req.param();
     if (!ID.test(id) || !ID.test(doc)) return c.json(invalide, 400);
-    const d = contenus?.lire(`magistere/papes/${id}/${doc}.json`);
+    const d = edites.document(`papes_${id}`, doc);
     return d ? c.json(d) : c.json({ error: "introuvable", message: "document inconnu" }, 404);
   });
 
@@ -231,15 +232,14 @@ export function routesContenus(app: Hono, options: Options) {
     const k = CONCILES.find((x) => x.id === c.req.param("id") || String(x.numero) === c.req.param("id"));
     if (!k) return c.json({ error: "introuvable", message: "concile inconnu" }, 404);
     const fiche = contenus?.lire<Record<string, unknown>>(`conciles/${k.id}/index.json`);
-    let documents = (fiche?.documents as FicheDoc[] | undefined) ?? [];
-    if (documents.length === 0 && k.id === "vatican-ii") documents = contenus?.lire<{ documents: FicheDoc[] }>("magistere/vatican-ii/index.json")?.documents ?? [];
+    const documents = edites.documents(`conciles_${k.id}`).map(({ origine: _o, ...d }) => d);
     return c.json({ ...k, motsCles: undefined, histoire: fiche?.histoire ?? null, documents });
   });
 
   app.get("/v1/conciles/:id/:doc", (c) => {
     const { id, doc } = c.req.param();
     if (!ID.test(id) || !ID.test(doc)) return c.json(invalide, 400);
-    const d = contenus?.lire<DocumentLu>(`conciles/${id}/${doc}.json`) ?? (id === "vatican-ii" ? contenus?.lire<DocumentLu>(`magistere/vatican-ii/${doc}.json`) : null);
+    const d = edites.document(`conciles_${id}`, doc) as DocumentLu | null;
     if (!d) return c.json({ error: "introuvable", message: "document inconnu" }, 404);
     if (sousDroits(d) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     return c.json(d);

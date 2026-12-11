@@ -146,3 +146,44 @@ describe("console : contenus (créer, lire, modifier, supprimer, rétablir)", ()
     expect((await app.request("/v1/textes/messes/to-semaine-02-lundi-I?zone=france")).status).toBe(404);
   });
 });
+
+import { ClesApi } from "../src/server/cles-api.js";
+
+describe("console : documents du magistère et clés d'API", () => {
+  function monterDocs() {
+    const racine = mkdtempSync(join(tmpdir(), "docs-"));
+    const contenus = new ContenusMemoire({
+      "magistere/papes/francois/index.json": { pape: "francois", documents: [{ id: "2015-05-24-laudato-si", titre: "Laudato si'", genre: "Encyclique", date: "2015-05-24", langue: "fr" }] },
+      "magistere/papes/francois/2015-05-24-laudato-si.json": { id: "2015-05-24-laudato-si", titre: "Laudato si'", source: "Saint-Siège — vatican.va", droits: "©", elements: [{ type: "paragraphe", numero: "1", texte: "Loué sois-tu" }] },
+    });
+    const app = createApp({ fetch, contenus, cleAdmin: "k", ownerKeys: ["proprietaire"], surcharges: new Surcharges(racine), corrections: new Corrections(racine), clesApi: new ClesApi(racine) });
+    return { app, h: { "x-admin-key": "k", "x-admin-auteur": "dylanne", "content-type": "application/json" } };
+  }
+
+  it("corrige le titre, masque, ajoute un document", async () => {
+    const { app, h } = monterDocs();
+    await app.request("/v1/admin/documents/papes_francois/2015-05-24-laudato-si", { method: "PUT", headers: h, body: JSON.stringify({ donnees: { titre: "Laudato si' (sur la sauvegarde de la maison commune)" } }) });
+    let p = await (await app.request("/v1/papes/francois")).json();
+    expect(p.documents[0].titre).toMatch(/maison commune/);
+    const n = await (await app.request("/v1/admin/documents/papes_francois", { method: "POST", headers: h, body: JSON.stringify({ donnees: { titre: "Lettre aux prêtres", genre: "Lettre", date: "2024-02-01", texte: "1. Chers frères.\n\n2. Merci." } }) })).json();
+    expect(n.id).toBe("2024-02-01-lettre-aux-pretres");
+    const doc = await (await app.request(`/v1/papes/francois/documents/${n.id}`, { headers: { "x-api-key": "proprietaire" } })).json();
+    expect(doc.elements).toEqual([{ type: "paragraphe", numero: "1", texte: "Chers frères." }, { type: "paragraphe", numero: "2", texte: "Merci." }]);
+    await app.request("/v1/admin/documents/papes_francois/2015-05-24-laudato-si", { method: "DELETE", headers: h });
+    p = await (await app.request("/v1/papes/francois")).json();
+    expect(p.documents.map((d: { id: string }) => d.id)).toEqual([n.id]);
+  });
+
+  it("clé d'application : créée, acceptée, puis révoquée", async () => {
+    const { app, h } = monterDocs();
+    expect((await app.request("/v1/papes/francois/documents/2015-05-24-laudato-si")).status).toBe(401);
+    const cree = await (await app.request("/v1/admin/cles", { method: "POST", headers: h, body: JSON.stringify({ nom: "Application mobile" }) })).json();
+    expect(cree.cle).toMatch(/^ll_/);
+    expect((await app.request("/v1/papes/francois/documents/2015-05-24-laudato-si", { headers: { "x-api-key": cree.cle } })).status).toBe(200);
+    const liste = await (await app.request("/v1/admin/cles", { headers: h })).json();
+    expect(liste.cles[0]).toMatchObject({ nom: "Application mobile", utilisations: 1 });
+    expect(JSON.stringify(liste)).not.toContain(cree.cle);
+    await app.request(`/v1/admin/cles/${cree.fiche.id}`, { method: "DELETE", headers: h });
+    expect((await app.request("/v1/papes/francois/documents/2015-05-24-laudato-si", { headers: { "x-api-key": cree.cle } })).status).toBe(401);
+  });
+});
