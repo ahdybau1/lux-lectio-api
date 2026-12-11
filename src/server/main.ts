@@ -2,7 +2,8 @@
  * Démarrage du serveur : PORT, LUXLECTIO_OWNER_KEYS (clés séparées par des virgules),
  * LUXLECTIO_DISABLE (sources coupées, ex. "aelf" ou "aelf,evangelizo"), AELF_ZONE,
  * LUXLECTIO_TEXTES (dossier produit par le convertisseur AELF : toutes les zones sont chargées),
- * LUXLECTIO_ZONE (zone servie quand la requête n'en précise pas ; défaut romain).
+ * LUXLECTIO_ZONE (zone servie quand la requête n'en précise pas ; défaut romain),
+ * LUXLECTIO_HOTE (défaut 127.0.0.1), LUXLECTIO_ORIGINES (CORS, défaut *), LUXLECTIO_LIMITE (requêtes par minute, défaut 0 = sans limite).
  */
 
 import { serve } from "@hono/node-server";
@@ -39,6 +40,8 @@ const app = createApp({
   corrections: new Corrections(dossierCorrections),
   surcharges: new Surcharges(dossierCorrections),
   clesApi: new ClesApi(dossierCorrections),
+  origines: (process.env.LUXLECTIO_ORIGINES ?? "*").split(",").map((o) => o.trim()).filter(Boolean),
+  limiteParMinute: Number(process.env.LUXLECTIO_LIMITE ?? 0),
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
     aelfZone: process.env.AELF_ZONE ?? "france",

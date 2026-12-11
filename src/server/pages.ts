@@ -455,6 +455,7 @@ const SUJETS: { chemin: string; titre: string; contenu: () => string }[] = [
 <tr><td><code>/v1/calendrier/annee/{année}</code></td><td>Année civile complète</td></tr>
 <tr><td><code>/v1/calendrier/dates-mobiles/{année}</code></td><td>Dates mobiles</td></tr>
 <tr><td><code>/v1/etat</code></td><td>État du service</td></tr>
+<tr><td><code>/v1/recherche?q=</code></td><td>Recherche globale : saints, papes, prières, citations, livres de la Bible, documents</td></tr>
 </tbody></table>`,
   },
   {

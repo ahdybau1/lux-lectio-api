@@ -4,6 +4,7 @@
  */
 
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { liturgicalDay, liturgicalRange, yearCalendar, ENGINE_VERSION } from "../calendar.js";
 import { movableDates } from "../movable.js";
 import { CALENDARS, CALENDRIER_DE_ZONE, resolveCalendar } from "../calendars.js";
@@ -43,6 +44,10 @@ export interface AppConfig {
   surcharges?: Surcharges;
   /** Clés d'API des applications, créées dans la console. */
   clesApi?: ClesApi;
+  /** Origines web autorisées à appeler l'API depuis un navigateur (CORS). Défaut : toutes. */
+  origines?: string[];
+  /** Requêtes publiques par minute et par client (adresse IP ou clé). 0 ou absent : pas de limite. */
+  limiteParMinute?: number;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,6 +57,45 @@ export function createApp(config: AppConfig) {
   const sources = config.sources ?? DEFAULT_SOURCES;
   const ownerKeys = new Set(config.ownerKeys ?? []);
   const textCache = new Map<string, MassTexts>();
+
+  // Navigateurs (application web, Flutter web) : routes publiques seulement, jamais l'administration.
+  const corsPublic = cors({
+    origin: config.origines && config.origines.length && !config.origines.includes("*") ? config.origines : "*",
+    allowMethods: ["GET", "OPTIONS"],
+    allowHeaders: ["x-api-key", "content-type"],
+    exposeHeaders: ["x-limite-restante"],
+    maxAge: 86400,
+  });
+  app.use("/v1/*", async (c, next) => (c.req.path.startsWith("/v1/admin") ? next() : corsPublic(c, next)));
+
+  // Limite de débit (fenêtre d'une minute), pour un serveur en ligne.
+  const limite = config.limiteParMinute ?? 0;
+  const compteurs = new Map<string, { debut: number; n: number }>();
+  if (limite > 0) {
+    app.use("/v1/*", async (c, next) => {
+      if (c.req.path.startsWith("/v1/admin") || c.req.method === "OPTIONS") return next();
+      const cle = c.req.header("x-api-key");
+      const valide = cle !== undefined && (ownerKeys.has(cle) || (config.clesApi?.valide(cle) ?? false));
+      const client = valide ? `cle:${cle}` : `ip:${(c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress || "?"}`;
+      const plafond = valide ? limite * 10 : limite;
+      const maintenant = Date.now();
+      let e = compteurs.get(client);
+      if (!e || maintenant - e.debut >= 60_000) {
+        e = { debut: maintenant, n: 0 };
+        compteurs.set(client, e);
+        if (compteurs.size > 50_000) for (const [k, v] of compteurs) if (maintenant - v.debut >= 60_000) compteurs.delete(k);
+      }
+      e.n++;
+      c.header("x-limite-restante", String(Math.max(0, plafond - e.n)));
+      if (e.n > plafond) {
+        c.header("Retry-After", String(Math.ceil((e.debut + 60_000 - maintenant) / 1000)));
+        return c.json({ error: "trop_de_requetes", message: "Trop de requêtes : réessayez dans une minute." }, 429);
+      }
+      return next();
+    });
+  }
+
+  app.notFound((c) => (c.req.path.startsWith("/v1/") ? c.json({ error: "introuvable", message: `Aucune route ${c.req.method} ${c.req.path}` }, 404) : c.text("Page introuvable", 404)));
 
   app.onError((err, c) => {
     if (err instanceof SourceError) return c.json({ error: "source_unavailable", message: err.message }, 502);
