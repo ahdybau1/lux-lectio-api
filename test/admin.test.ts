@@ -82,3 +82,67 @@ describe("console d'administration", () => {
     expect(r.status).toBe(400);
   });
 });
+
+import { ContenusMemoire } from "../src/contenus/depot.js";
+import { Surcharges } from "../src/contenus/surcharges.js";
+
+describe("console : contenus (créer, lire, modifier, supprimer, rétablir)", () => {
+  function monterContenus() {
+    const racine = mkdtempSync(join(tmpdir(), "contenus-"));
+    const contenus = new ContenusMemoire({
+      "saints/saints.json": { source: "Wikidata", saints: [{ id: "Q1", nom: "Lucie de Syracuse", description: null, naissance: null, mort: "304", fetes: ["12-13"], liens: {} }], parDate: { "12-13": ["Q1"] } },
+      "citations/citations.json": { source: "Wikiquote", citations: [] },
+    });
+    const app = createApp({ fetch, contenus, cleAdmin: "k", surcharges: new Surcharges(racine), corrections: new Corrections(racine) });
+    return { app, h: { "x-admin-key": "k", "x-admin-auteur": "dylanne", "content-type": "application/json" } };
+  }
+
+  it("modifie un saint : nom, fête, biographie propre ; l'API publique suit", async () => {
+    const { app, h } = monterContenus();
+    const r = await app.request("/v1/admin/contenus/saints/Q1", { method: "PUT", headers: h, body: JSON.stringify({ donnees: { nom: "Sainte Lucie", fetes: "12-13, 12-14", biographieTexte: "Vierge de Syracuse.\n\nMartyre vers 304." } }) });
+    expect(r.status).toBe(200);
+    const fiche = await (await app.request("/v1/saints/Q1")).json();
+    expect(fiche.nom).toBe("Sainte Lucie");
+    expect(fiche.biographie.elements).toHaveLength(2);
+    expect(fiche.biographie.licence).toMatch(/Lux Lectio/);
+    const jour = await (await app.request("/v1/saints/jour/2026-12-14?zone=france")).json();
+    expect(jour.autres.map((s: { nom: string }) => s.nom)).toContain("Sainte Lucie");
+  });
+
+  it("ajoute un saint, refuse une fête mal écrite, supprime puis rétablit", async () => {
+    const { app, h } = monterContenus();
+    expect((await app.request("/v1/admin/contenus/saints", { method: "POST", headers: h, body: JSON.stringify({ donnees: { nom: "X", fetes: "13 décembre" } }) })).status).toBe(400);
+    const cree = await (await app.request("/v1/admin/contenus/saints", { method: "POST", headers: h, body: JSON.stringify({ donnees: { nom: "Bienheureux Jean de Yaoundé", fetes: "05-04" } }) })).json();
+    expect(cree.id).toBe("ll-bienheureux-jean-de-yaounde");
+    expect((await (await app.request("/v1/saints?q=yaounde")).json()).nombre).toBe(1);
+    await app.request("/v1/admin/contenus/saints/Q1", { method: "DELETE", headers: h });
+    expect((await app.request("/v1/saints/Q1")).status).toBe(404);
+    const liste = await (await app.request("/v1/admin/contenus/saints?filtre=supprimes", { headers: h })).json();
+    expect(liste.elements[0]).toMatchObject({ id: "Q1", supprime: true });
+    await app.request("/v1/admin/contenus/saints/Q1/retablir", { method: "POST", headers: h });
+    expect((await (await app.request("/v1/saints/Q1")).json()).nom).toBe("Lucie de Syracuse");
+  });
+
+  it("prières et citations : création et lecture publique", async () => {
+    const { app, h } = monterContenus();
+    const p = await (await app.request("/v1/admin/contenus/prieres", { method: "POST", headers: h, body: JSON.stringify({ donnees: { titre: "Prière du matin", categorie: "usuelles", francais: "Seigneur, au début de ce jour…\n\nAmen." } }) })).json();
+    const lue = await (await app.request(`/v1/prieres/${p.id}`)).json();
+    expect(lue.francais).toEqual(["Seigneur, au début de ce jour…", "Amen."]);
+    const c = await (await app.request("/v1/admin/contenus/citations", { method: "POST", headers: h, body: JSON.stringify({ donnees: { auteurNom: "Thérèse de Lisieux", texte: "Aimer, c'est tout donner.", reference: "Poésies" } }) })).json();
+    expect(c.id).toMatch(/^ll-therese/);
+    expect((await (await app.request("/v1/citations?q=donner")).json()).nombre).toBe(1);
+  });
+
+  it("modifie la fiche d'un pape (biographie propre)", async () => {
+    const { app, h } = monterContenus();
+    await app.request("/v1/admin/contenus/papes/leon-xiv", { method: "PUT", headers: h, body: JSON.stringify({ donnees: { biographieTexte: "Robert Francis Prevost, né à Chicago." } }) });
+    const p = await (await app.request("/v1/papes/leon-xiv")).json();
+    expect(p.biographie.elements[0].texte).toContain("Chicago");
+  });
+
+  it("masque un texte liturgique", async () => {
+    const { app, h } = monter();
+    await app.request("/v1/admin/textes/france/messes/to-semaine-02-lundi-I/masquer", { method: "POST", headers: h });
+    expect((await app.request("/v1/textes/messes/to-semaine-02-lundi-I?zone=france")).status).toBe(404);
+  });
+});

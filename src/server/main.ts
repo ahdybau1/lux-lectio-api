@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { chargerZones } from "../textes/depot.js";
 import { ContenusDossier } from "../contenus/depot.js";
 import { Corrections } from "../textes/corrections.js";
+import { Surcharges } from "../contenus/surcharges.js";
 
 const disabled = new Set((process.env.LUXLECTIO_DISABLE ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 
@@ -35,6 +36,7 @@ const app = createApp({
   cleAdmin,
   dossierTextes,
   corrections: new Corrections(dossierCorrections),
+  surcharges: new Surcharges(dossierCorrections),
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
     aelfZone: process.env.AELF_ZONE ?? "france",
