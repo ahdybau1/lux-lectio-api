@@ -43,6 +43,11 @@ const app = createApp({
   origines: (process.env.LUXLECTIO_ORIGINES ?? "*").split(",").map((o) => o.trim()).filter(Boolean),
   limiteParMinute: Number(process.env.LUXLECTIO_LIMITE ?? 0),
   textesPublics: process.env.LUXLECTIO_TEXTES_PUBLICS === "1",
+  assistant: {
+    cle: process.env.LUXLECTIO_ASSISTANT_CLE || undefined,
+    modele: process.env.LUXLECTIO_ASSISTANT_MODELE || undefined,
+    limiteParHeure: Number(process.env.LUXLECTIO_ASSISTANT_LIMITE) || undefined,
+  },
   serveur: { dossierDonnees: donnees, commandeMaj: process.env.LUXLECTIO_COMMANDE_MAJ || undefined },
   sources: {
     enabled: { aelf: !disabled.has("aelf"), evangelizo: !disabled.has("evangelizo") },
