@@ -1,4 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, it, expect, vi } from "vitest";
 import { createApp } from "../src/server/app.js";
 import type { FetchLike } from "../src/texts/types.js";
 
@@ -27,7 +30,12 @@ function mockFetch(handler: (url: string) => { status?: number; json?: unknown; 
 
 describe("API v1", () => {
   const fetchImpl = mockFetch((url) => (url.includes("api.aelf.org") ? { json: aelfSample } : { text: "" }));
-  const app = createApp({ fetch: fetchImpl, ownerKeys: ["cle-proprietaire"] });
+  const dossier = mkdtempSync(join(tmpdir(), "lux-lectio-test-"));
+  const racine = join(dossier, "france", "messes");
+  mkdirSync(racine, { recursive: true });
+  writeFileSync(join(racine, "2026-11-22.json"), JSON.stringify(aelfSample));
+  afterAll(() => rmSync(dossier, { recursive: true, force: true }));
+  const app = createApp({ fetch: fetchImpl, ownerKeys: ["cle-proprietaire"], dossierArchiveAelf: dossier });
 
   it("santé", async () => {
     const res = await app.request("/v1/health");
@@ -71,9 +79,10 @@ describe("API v1", () => {
     expect(body.liturgicalDay.celebration.id).toBe("christ_the_king");
   });
 
-  it("messe avec clé propriétaire : textes AELF + mention", async () => {
-    const res = await app.request("/v1/mass/2026-11-22?lang=fr&calendar=fr", { headers: { "x-api-key": "cle-proprietaire" } });
+  it("messe avec clé propriétaire : archive locale et attribution, sans appel réseau", async () => {
+    const res = await app.request("/v1/mass/2026-11-22?lang=fr&zone=france", { headers: { "x-api-key": "cle-proprietaire" } });
     const body = await res.json();
+    expect(fetchImpl).not.toHaveBeenCalled();
     expect(body.texts.source).toBe("aelf");
     expect(body.texts.license.attribution).toContain("AELF");
     expect(body.texts.masses[0].readings.map((r: { type: string }) => r.type)).toEqual(["first_reading", "psalm", "second_reading", "gospel"]);
@@ -88,23 +97,20 @@ describe("API v1", () => {
     expect(body.texts.masses[0].readings.map((r: { type: string }) => r.type)).toEqual(["first_reading", "psalm", "gospel"]);
   });
 
-  it("source coupée : erreur explicite", async () => {
-    const a = createApp({ fetch: fetchImpl, ownerKeys: ["k"], sources: { enabled: { aelf: false, evangelizo: false }, aelfZone: "france" } });
-    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
-    expect(res.status).toBe(502);
-  });
-
-  it("source en panne : erreur 502", async () => {
-    const a = createApp({ fetch: mockFetch(() => ({ status: 503 })), ownerKeys: ["k"] });
-    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
-    expect(res.status).toBe(502);
+  it("date absente des archives : aucun appel AELF", async () => {
+    const fetch = mockFetch(() => ({ status: 503 }));
+    const a = createApp({ fetch, ownerKeys: ["k"] });
+    const res = await a.request("/v1/mass/2026-11-22?lang=fr&zone=monaco", { headers: { "x-api-key": "k" } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ texts: null, textStatus: "not_archived" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
 describe("Source injoignable", () => {
   it("renvoie 502 avec un message clair", async () => {
     const a = createApp({ fetch: async () => { throw new TypeError("fetch failed"); }, ownerKeys: ["k"] });
-    const res = await a.request("/v1/mass/2026-11-22?lang=fr", { headers: { "x-api-key": "k" } });
+    const res = await a.request("/v1/mass/2026-11-22?lang=it", { headers: { "x-api-key": "k" } });
     expect(res.status).toBe(502);
     expect((await res.json()).message).toContain("injoignable");
   });
