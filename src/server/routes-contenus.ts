@@ -17,6 +17,7 @@ import { ContenusEdites } from "../contenus/edites.js";
 
 interface Options {
   contenus?: LecteurContenus;
+  bibles?: LecteurContenus;
   /** Contenus avec les modifications de la console (sinon : données collectées seules). */
   edites?: ContenusEdites;
   /** Vrai si la requête peut recevoir des textes sous droits (AELF, Saint-Siège). */
@@ -80,12 +81,33 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   // --- Bible --------------------------------------------------------------
+  const editions = {
+    aelf: { id: "aelf", nom: "Traduction liturgique officielle", langue: "fr" },
+    "crampon-1923": { id: "crampon-1923", nom: "Bible Augustin Crampon (1923)", langue: "fr" },
+  };
+  const indexBible = (edition: string) => {
+    const index = edition === "aelf"
+      ? contenus?.lire<{ livres: { id: string; testament: string }[] }>("bible/aelf/index.json")
+      : edition === "crampon-1923"
+        ? options.bibles?.lire<{ livres: { id: string; testament: string }[] }>("crampon-1923/index.json")
+        : null;
+    return index && { ...index, livres: index.livres.map((l) => l.id === "Ps" ? { ...l, testament: "ancien" } : l) };
+  };
+  app.get("/v1/bibles", (c) => c.json({ editions: Object.values(editions).filter((e) => indexBible(e.id)) }));
+
   app.get("/v1/bible", (c) => {
-    const index = contenus?.lire("bible/aelf/index.json");
+    const index = indexBible(c.req.query("edition") ?? "aelf");
     return index ? c.json(index) : c.json(absent("Bible"), 404);
   });
 
   app.get("/v1/bible/:livre/:chapitre", (c) => {
+    if (c.req.query("edition") === "crampon-1923") {
+      const { livre, chapitre } = c.req.param();
+      if (!/^[A-Za-z0-9]{1,6}$/.test(livre) || !/^\d{1,3}$/.test(chapitre)) return c.json(invalide, 400);
+      const texte = options.bibles?.lire(`crampon-1923/${livre}/${chapitre}.json`);
+      return texte ? c.json(texte) : c.json(absent("Crampon 1923"), 404);
+    }
+    if (c.req.query("edition") && c.req.query("edition") !== "aelf") return c.json(invalide, 400);
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { livre, chapitre } = c.req.param();
     if (!/^[\w]{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
@@ -109,6 +131,8 @@ export function routesContenus(app: Hono, options: Options) {
     const index = contenus?.lire("magistere/vatican-ii/index.json");
     return index ? c.json(index) : c.json(absent("Vatican II"), 404);
   });
+
+  app.get("/v1/magistere/presentations", (c) => c.json(PRESENTATIONS_MAGISTERE));
 
   app.get("/v1/magistere/vatican-ii/:id", (c) => {
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
@@ -409,3 +433,4 @@ export function routesContenus(app: Hono, options: Options) {
     });
   });
 }
+import { PRESENTATIONS_MAGISTERE } from "../contenus/presentations.js";
