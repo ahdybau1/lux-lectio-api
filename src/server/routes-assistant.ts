@@ -1,5 +1,5 @@
 /**
- * Assistant « Lumen » : répond aux questions de foi, de liturgie et de Bible.
+ * Assistant « Lux » : répond aux questions de foi, de liturgie et de Bible.
  * Le modèle est appelé côté serveur (la clé ne quitte jamais le serveur).
  *
  * Réglages :
@@ -19,7 +19,7 @@ export interface OptionsAssistant {
   appeler?: (corps: unknown) => Promise<{ ok: boolean; texte?: string }>;
 }
 
-const CONSIGNES = `Tu es Lumen, l'assistant de l'application catholique Lux Lectio.
+const CONSIGNES = `Tu es Lux, l'assistant de l'application catholique Lux Lectio.
 - Tu réponds en français simple, avec chaleur et sobriété, en quelques paragraphes courts.
 - Tu es fidèle à l'enseignement de l'Église catholique (Écriture, Tradition, Magistère). Quand c'est utile, cite tes sources précisément : référence biblique (livre, chapitre, verset), numéro du Catéchisme de l'Église catholique (CEC §), document du Magistère.
 - Tu n'inventes jamais une citation, une référence ou un fait. Si tu n'es pas sûr, dis-le.
@@ -36,7 +36,7 @@ export function routesAssistant(app: Hono, o: OptionsAssistant) {
 
   app.post("/v1/assistant", async (c) => {
     if (!o.cle && !o.appeler) {
-      return c.json({ error: "assistant_indisponible", message: "L’assistant Lumen n’est pas encore activé. Revenez bientôt." }, 503);
+      return c.json({ error: "assistant_indisponible", message: "L’assistant Lux n’est pas encore activé. Revenez bientôt." }, 503);
     }
     const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || "local";
     const maintenant = Date.now();
