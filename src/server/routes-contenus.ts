@@ -8,6 +8,7 @@ import type { Hono } from "hono";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { PAPES, SOURCE_PAPES } from "../donnees/papes.js";
 import { CATEGORIES_PRIERES } from "../donnees/prieres.js";
+import { PRIERES_TRADUITES } from "../donnees/prieres-traductions.js";
 import { liturgicalDay } from "../calendar.js";
 import { CALENDRIER_DE_ZONE } from "../calendars.js";
 import { GENERAL_ROMAN_CALENDAR } from "../sanctoral.js";
@@ -383,7 +384,7 @@ export function routesContenus(app: Hono, options: Options) {
     const categories: Record<string, string> = { ...CATEGORIES_PRIERES };
     for (const p of toutes) categories[p.categorie] ??= p.categorie;
     const q = sansAccent(c.req.query("q") ?? "");
-    const liste = toutes.map(({ id, titre, categorie }) => ({ id, titre, categorie })).filter((p) => !q || sansAccent(p.titre).includes(q));
+    const liste = toutes.map(({ id, titre, categorie }) => ({ id, titre: PRIERES_TRADUITES[id]?.titre ?? titre, categorie })).filter((p) => !q || sansAccent(p.titre).includes(q));
     return c.json({ categories, nombre: liste.length, prieres: liste });
   });
 
@@ -392,7 +393,12 @@ export function routesContenus(app: Hono, options: Options) {
     if (!k) return c.json({ error: "introuvable", message: "prière inconnue" }, 404);
     if (sousDroits({ droits: k.droits, source: k.source }) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { origine: _o, ...p } = k;
-    return c.json({ ...p, reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined) });
+    const traduction = PRIERES_TRADUITES[k.id];
+    return c.json({
+      ...p,
+      ...(traduction ? { ...traduction, traduction: "Français · traduction automatique de l’italien" } : {}),
+      reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined),
+    });
   });
 
   // --- Recherche globale ---------------------------------------------------------
@@ -412,7 +418,7 @@ export function routesContenus(app: Hono, options: Options) {
 
     const lesSaints = (saints()?.saints ?? []).filter((x) => trouve(x.nom, x.description)).map((x) => ({ id: x.id, nom: x.nom, fetes: x.fetes, route: `/v1/saints/${x.id}` }));
     const papes = PAPES.filter((p) => trouve(p.nom, p.id)).map((p) => ({ id: p.id, nom: p.nom, numero: p.numero, route: `/v1/papes/${p.id}` }));
-    const prieres = edites.prieres().filter((p) => trouve(p.titre, p.categorie)).map((p) => ({ id: p.id, titre: p.titre, categorie: p.categorie, route: `/v1/prieres/${p.id}` }));
+    const prieres = edites.prieres().filter((p) => trouve(PRIERES_TRADUITES[p.id]?.titre ?? p.titre, p.categorie)).map((p) => ({ id: p.id, titre: PRIERES_TRADUITES[p.id]?.titre ?? p.titre, categorie: p.categorie, route: `/v1/prieres/${p.id}` }));
     const citations = (edites.citations()?.citations ?? []).filter((x) => trouve(x.texte, x.auteurNom)).map((x) => ({ id: x.id, auteur: x.auteurNom, texte: x.texte, reference: x.reference }));
     const index = options.contenus?.lire<{ livres: { id: string; nom: string; chapitres: string[] }[] }>("bible/aelf/index.json");
     const livres = (index?.livres ?? []).filter((l) => trouve(l.nom, l.id)).map((l) => ({ id: l.id, nom: l.nom, chapitres: l.chapitres.length, route: `/v1/bible/${l.id}/${l.chapitres[0] ?? "1"}` }));
