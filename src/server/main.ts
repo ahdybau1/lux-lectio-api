@@ -33,6 +33,7 @@ const app = createApp({
   zones,
   dossierArchiveAelf: process.env.LUXLECTIO_ARCHIVE_AELF ?? join(donnees, "archive-aelf"),
   contenus,
+  bibles: new ContenusDossier(join(donnees, "bibles")),
   zoneParDefaut: process.env.LUXLECTIO_ZONE,
   fetch: (url) => fetch(url, { headers: { "User-Agent": "LuxLectio/0.2" } }),
   ownerKeys: cles,

@@ -22,7 +22,7 @@ export interface OptionsServeur {
   quitter?: () => void;
 }
 
-const DOSSIERS = ["textes", "contenus", "corrections", "archive-aelf"] as const;
+const DOSSIERS = ["textes", "contenus", "corrections", "archive-aelf", "bibles"] as const;
 const MORCEAU_MAX = 8 * 1024 * 1024;
 const ARCHIVE_MAX = 6 * 1024 * 1024 * 1024;
 const ID = /^[0-9a-f-]{36}$/;

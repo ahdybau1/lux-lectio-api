@@ -41,6 +41,7 @@ export interface AppConfig {
   zoneParDefaut?: string;
   /** Bible, magistère, papes, saints (sortie de l'importeur de contenus). */
   contenus?: LecteurContenus;
+  bibles?: LecteurContenus;
   /** Console d'administration : clé (en-tête x-admin-key), dossier des textes convertis (rapports), corrections. */
   cleAdmin?: string;
   dossierTextes?: string;
@@ -350,7 +351,7 @@ export function createApp(config: AppConfig) {
   });
 
   const edites = new ContenusEdites(config.contenus, config.surcharges);
-  routesContenus(app, { contenus: config.contenus, edites, autorise: proprietaire });
+  routesContenus(app, { contenus: config.contenus, bibles: config.bibles, edites, autorise: proprietaire });
   routesAssistant(app, config.assistant ?? {});
   routesAdmin(app, {
     edites,
