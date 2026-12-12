@@ -31,6 +31,7 @@ const cleAdmin = process.env.LUXLECTIO_ADMIN_KEY?.trim() || undefined;
 const cles = (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createApp({
   zones,
+  dossierArchiveAelf: process.env.LUXLECTIO_ARCHIVE_AELF ?? join(donnees, "archive-aelf"),
   contenus,
   zoneParDefaut: process.env.LUXLECTIO_ZONE,
   fetch: (url) => fetch(url, { headers: { "User-Agent": "LuxLectio/0.2" } }),
