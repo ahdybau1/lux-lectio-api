@@ -4,6 +4,8 @@
  */
 
 import { Hono } from "hono";
+import { lireArchive, zoneArchivee } from "./archive-aelf.js";
+import { fetchAelfMass } from "../texts/aelf.js";
 import { cors } from "hono/cors";
 import { liturgicalDay, liturgicalRange, yearCalendar, ENGINE_VERSION } from "../calendar.js";
 import { movableDates } from "../movable.js";
@@ -29,6 +31,7 @@ import { routesServeur, type OptionsServeur } from "./routes-serveur.js";
 
 export interface AppConfig {
   fetch: FetchLike;
+  dossierArchiveAelf?: string;
   sources?: SourceSettings;
   /** Clés d'API autorisées à recevoir les textes de tiers (niveau B) : tes propres applis. */
   ownerKeys?: string[];
@@ -129,25 +132,56 @@ export function createApp(config: AppConfig) {
   // Routes en français ; les anciens chemins anglais restent acceptés.
   const calQ = (c: { req: { query: (k: string) => string | undefined } }) => calendarParam(c.req.query("calendrier") ?? c.req.query("calendar"));
 
+  const choixCalendrier = (zone: string | undefined, calendrier: string | undefined) => {
+    if (zone !== undefined && !Object.hasOwn(CALENDRIER_DE_ZONE, zone)) throw new Error("Zone inconnue");
+    return calendarParam(calendrier ?? (zone ? CALENDRIER_DE_ZONE[zone] : undefined));
+  };
+  const calendrierArchive = (jour: ReturnType<typeof liturgicalDay>, zone: string | undefined) => {
+    if (!zone) return jour;
+    const info = lireArchive(config.dossierArchiveAelf, zone, "informations", jour.date)?.informations;
+    if (!info) return jour;
+    const rangs = { Solennité: "solemnity", Fête: "feast", Mémoire: "memorial", "Mémoire facultative": "optional_memorial" };
+    const rank = rangs[info.degre as keyof typeof rangs] ?? jour.celebration.rank;
+    return {
+      ...jour,
+      celebration: {
+        ...jour.celebration,
+        name: info.ligne1 || info.jour_liturgique_nom || jour.celebration.name,
+        rank,
+        colors: info.couleur ? [info.couleur] : jour.celebration.colors,
+      },
+      informationsArchive: info,
+    };
+  };
+
   app.on("GET", ["/v1/calendrier/jour/:date", "/v1/calendar/day/:date"], (c) => {
     const date = c.req.param("date");
     if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
+    const zone = c.req.query("zone");
+    const calendrierExplicite = c.req.query("calendrier") ?? c.req.query("calendar");
+    const calendrier = choixCalendrier(zone, calendrierExplicite);
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json(liturgicalDay(date, calQ(c)));
+    return c.json(calendrierArchive(liturgicalDay(date, calendrier), calendrierExplicite ? undefined : zone));
   });
 
   app.on("GET", ["/v1/calendrier/periode", "/v1/calendar/range"], (c) => {
     const from = c.req.query("du") ?? c.req.query("from");
     const to = c.req.query("au") ?? c.req.query("to");
     if (!from || !to) return c.json({ error: "bad_request", message: "paramètres du et au obligatoires (AAAA-MM-JJ)" }, 400);
+    const zone = c.req.query("zone");
+    const calendrierExplicite = c.req.query("calendrier") ?? c.req.query("calendar");
+    const calendrier = choixCalendrier(zone, calendrierExplicite);
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json(liturgicalRange(from, to, calQ(c)));
+    return c.json(liturgicalRange(from, to, calendrier).map((jour) => calendrierArchive(jour, calendrierExplicite ? undefined : zone)));
   });
 
   app.on("GET", ["/v1/calendrier/annee/:year", "/v1/calendar/year/:year"], (c) => {
     const year = Number(c.req.param("year"));
+    const zone = c.req.query("zone");
+    const calendrierExplicite = c.req.query("calendrier") ?? c.req.query("calendar");
+    const calendrier = choixCalendrier(zone, calendrierExplicite);
     c.header("Cache-Control", "public, max-age=86400");
-    return c.json([...yearCalendar(year, calQ(c)).values()]);
+    return c.json([...yearCalendar(year, calendrier).values()].map((jour) => calendrierArchive(jour, calendrierExplicite ? undefined : zone)));
   });
 
   app.on("GET", ["/v1/calendrier/dates-mobiles/:year", "/v1/calendar/moveable/:year"], (c) => {
@@ -163,8 +197,11 @@ export function createApp(config: AppConfig) {
     const date = c.req.param("date");
     if (!DATE_RE.test(date)) return c.json({ error: "bad_request", message: "date attendue au format AAAA-MM-JJ" }, 400);
     const lang = c.req.query("langue") ?? c.req.query("lang") ?? "fr";
-    const calendar = calQ(c);
-    const day = liturgicalDay(date, calendar);
+    const zone = zoneParam(c.req.query("zone"));
+    const calendrierExplicite = c.req.query("calendrier") ?? c.req.query("calendar");
+    const calendar = choixCalendrier(zone, calendrierExplicite);
+    const jour = liturgicalDay(date, calendar);
+    const day = calendrierArchive(jour, calendrierExplicite ? undefined : zone);
 
     const key = c.req.header("x-api-key");
     const mayReadThirdParty = !!config.textesPublics || (key !== undefined && (ownerKeys.has(key) || (config.clesApi?.valide(key) ?? false)));
@@ -172,11 +209,18 @@ export function createApp(config: AppConfig) {
       return c.json({ date, liturgicalDay: day, texts: null, textStatus: "license_required" });
     }
 
-    const zone = c.req.query("zone");
+    if (lang.toLowerCase().split("-")[0] === "fr") {
+      const archive = lireArchive(config.dossierArchiveAelf, zone, "messes", date);
+      if (!archive) return c.json({ date, liturgicalDay: day, texts: null, textStatus: "not_archived" });
+      const texts = await fetchAelfMass(date, zone, async () => ({
+        ok: true, status: 200, json: async () => archive, text: async () => JSON.stringify(archive),
+      }));
+      return c.json({ date, liturgicalDay: day, texts, textStatus: "ok", informations: archive.informations });
+    }
     const cacheKey = `${date}|${lang}|${zone ?? ""}`;
     let texts = textCache.get(cacheKey);
     if (!texts) {
-      texts = await fetchMassTexts(date, lang, config.fetch, sources, zone);
+      texts = await fetchMassTexts(date, lang, config.fetch, { ...sources, enabled: { ...sources.enabled, aelf: false } }, zone);
       textCache.set(cacheKey, texts);
     }
     return c.json({ date, liturgicalDay: day, texts, textStatus: "ok" });
@@ -197,7 +241,7 @@ export function createApp(config: AppConfig) {
   const zoneParDefaut = config.zoneParDefaut ?? (zones.romain ? "romain" : Object.keys(zones)[0] ?? "romain");
   const zoneParam = (q: string | undefined) => {
     const zone = q ?? zoneParDefaut;
-    if (!CALENDRIER_DE_ZONE[zone]) throw new Error(`Zone inconnue : « ${zone} » (zones : ${Object.keys(CALENDRIER_DE_ZONE).join(", ")})`);
+    if (!Object.hasOwn(CALENDRIER_DE_ZONE, zone)) throw new Error(`Zone inconnue : « ${zone} » (zones : ${Object.keys(CALENDRIER_DE_ZONE).join(", ")})`);
     return zone;
   };
 
@@ -206,7 +250,7 @@ export function createApp(config: AppConfig) {
       Object.entries(CALENDRIER_DE_ZONE).map(([zone, calendrier]) => ({
         zone,
         calendrier,
-        textes: zones[zone] !== undefined,
+        textes: zones[zone] !== undefined || zoneArchivee(config.dossierArchiveAelf, zone),
         parDefaut: zone === zoneParDefaut,
       })),
     ),
@@ -220,17 +264,31 @@ export function createApp(config: AppConfig) {
     const calendrier = calendarParam(c.req.query("calendrier") ?? c.req.query("calendar") ?? CALENDRIER_DE_ZONE[zone]);
     const jour = liturgicalDay(date, calendrier);
     const depot = zones[zone];
+    const info = lireArchive(config.dossierArchiveAelf, zone, "informations", date)?.informations;
+    const utiliserArchive = !c.req.query("calendrier") && !c.req.query("calendar") && info != null;
+    const affiche = utiliserArchive ? calendrierArchive(jour, zone).celebration : jour.celebration;
     const avecTextes = c.req.query("textes") !== "0";
     const autorise = proprietaire(c.req.header("x-api-key"));
     const demandees = (c.req.query("ressources")?.split(",") ?? [...RESSOURCES]).filter((r): r is Ressource =>
       (RESSOURCES as readonly string[]).includes(r),
     );
 
+    const normaliser = (nom: string) => nom.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/^s(?:t|te)?\.?\s+/, "saint ").split(/[,(]/, 1)[0]?.trim();
+    const memeCalendrier = !utiliserArchive || normaliser(affiche.name) === normaliser(jour.celebration.name);
     const ressources: Record<string, unknown> = {};
     for (const r of demandees) {
       const cles = clesPourRessource(jour, r, () => liturgicalDay(fromDay(toDay(date) + 1), calendrier));
       const lire = (k: string) => depot?.lire(r, k) ?? null;
-      const texte = composerTexte(lire, cles);
+      const archive = utiliserArchive ? lireArchive(config.dossierArchiveAelf, zone, r, date) : null;
+      const correction = config.corrections?.lire(zone, r, cles.principale);
+      const corrige = correction?.statut === "valide" && memeCalendrier;
+      const texte = correction?.statut === "masque" && memeCalendrier
+        ? null
+        : archive && !corrige
+          ? { cle: date, contenu: archive, base: undefined }
+          : utiliserArchive && !archive && !corrige
+            ? null
+            : composerTexte(lire, cles);
       const autres = cles.autres.map((a) => ({
         celebration: a.celebration,
         nom: a.nom,
@@ -241,14 +299,14 @@ export function createApp(config: AppConfig) {
         cleCalculee: cles.principale,
         surLaFerie: texte?.base ?? null,
         disponible: texte !== null,
-        autres,
+        autres: memeCalendrier ? autres : [],
       };
       if (avecTextes && autorise && texte) entree.texte = texte.contenu;
       ressources[r] = entree;
     }
 
     let statutTextes: string;
-    if (!depot) statutTextes = "depot_absent";
+    if (!depot && !utiliserArchive) statutTextes = "depot_absent";
     else if (!avecTextes) statutTextes = "cles_seulement";
     else statutTextes = autorise ? "ok" : "licence_requise";
 
@@ -258,21 +316,22 @@ export function createApp(config: AppConfig) {
       zone,
       calendrier,
       jour: {
-        nom: jour.celebration.name,
+        nom: affiche.name,
         celebration: jour.celebration.id,
-        rang: jour.celebration.rank,
-        couleurs: jour.celebration.colors,
+        rang: affiche.rank,
+        couleurs: affiche.colors,
         temps: jour.season,
         semaine: jour.week,
         anneeDominicale: jour.sundayCycle,
         anneeFeriale: jour.weekdayCycle,
         semainePsautier: jour.psalterWeek,
         reporteDu: jour.transferredFrom ?? null,
-        options: jour.options.map((o) => ({ celebration: o.id, nom: o.name, rang: o.rank, couleurs: o.colors })),
+        informationsArchive: utiliserArchive ? info : undefined,
+        options: (memeCalendrier ? jour.options : []).map((o) => ({ celebration: o.id, nom: o.name, rang: o.rank, couleurs: o.colors })),
       },
       ressources,
       statutTextes,
-      mention: statutTextes === "ok" ? "Textes liturgiques © AELF, Paris. Reproduits avec autorisation." : undefined,
+      mention: statutTextes === "ok" ? "Textes liturgiques © AELF, Paris." : undefined,
       moteur: ENGINE_VERSION,
     });
   });
@@ -281,7 +340,11 @@ export function createApp(config: AppConfig) {
     const ressource = c.req.param("ressource") as Ressource;
     if (!(RESSOURCES as readonly string[]).includes(ressource)) return c.json({ error: "bad_request", message: "ressource inconnue" }, 400);
     if (!proprietaire(c.req.header("x-api-key"))) return c.json({ error: "licence_requise", message: "clé d'API requise" }, 401);
-    const texte = zones[zoneParam(c.req.query("zone"))]?.lire(ressource, c.req.param("cle")) ?? null;
+    const zone = zoneParam(c.req.query("zone"));
+    const cle = c.req.param("cle");
+    const archive = lireArchive(config.dossierArchiveAelf, zone, ressource, cle);
+    const texte = archive ? { cle, zone, ressource, source: "aelf-archive", contenu: archive }
+      : zones[zone]?.lire(ressource, cle) ?? null;
     if (!texte) return c.json({ error: "introuvable", message: "aucun texte sous cette clé" }, 404);
     return c.json(texte);
   });
