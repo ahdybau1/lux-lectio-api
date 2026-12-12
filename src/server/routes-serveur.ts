@@ -22,7 +22,7 @@ export interface OptionsServeur {
   quitter?: () => void;
 }
 
-const DOSSIERS = ["textes", "contenus", "corrections"] as const;
+const DOSSIERS = ["textes", "contenus", "corrections", "archive-aelf"] as const;
 const MORCEAU_MAX = 8 * 1024 * 1024;
 const ARCHIVE_MAX = 6 * 1024 * 1024 * 1024;
 const ID = /^[0-9a-f-]{36}$/;
@@ -118,7 +118,7 @@ export function routesServeur(app: Hono, o: OptionsServeur) {
           p.on("close", (code) => (code === 0 || code === 1 ? ok() : ko(new Error(`unzip a échoué (code ${code})`))));
         });
         const racine = racineDonnees(extrait);
-        if (!racine) throw new Error("L'archive ne contient ni textes/, ni contenus/, ni corrections/.");
+        if (!racine) throw new Error("L’archive ne contient aucun dossier de données pris en charge.");
         const remplaces: string[] = [];
         for (const d of DOSSIERS) {
           const source = join(racine, d);
