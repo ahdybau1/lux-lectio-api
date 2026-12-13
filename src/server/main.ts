@@ -28,6 +28,7 @@ const contenus = existsSync(dossierContenus) ? new ContenusDossier(dossierConten
 
 const dossierCorrections = process.env.LUXLECTIO_CORRECTIONS ?? join(donnees, "corrections");
 const cleAdmin = process.env.LUXLECTIO_ADMIN_KEY?.trim() || undefined;
+const cleGemini = process.env.LUXLECTIO_GEMINI_CLE?.trim();
 const cles = (process.env.LUXLECTIO_OWNER_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const app = createApp({
   zones,
@@ -46,6 +47,7 @@ const app = createApp({
   limiteParMinute: Number(process.env.LUXLECTIO_LIMITE ?? 0),
   textesPublics: process.env.LUXLECTIO_TEXTES_PUBLICS === "1",
   assistant: {
+    gemini: cleGemini ? { cle: cleGemini, modele: process.env.LUXLECTIO_GEMINI_MODELE || undefined } : undefined,
     cle: process.env.LUXLECTIO_ASSISTANT_CLE || undefined,
     modele: process.env.LUXLECTIO_ASSISTANT_MODELE || undefined,
     limiteParHeure: Number(process.env.LUXLECTIO_ASSISTANT_LIMITE) || undefined,
