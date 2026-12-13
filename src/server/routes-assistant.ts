@@ -13,6 +13,7 @@ import type { Hono } from "hono";
 
 export interface OptionsAssistant {
   cle?: string;
+  gemini?: { cle: string; modele?: string };
   modele?: string;
   limiteParHeure?: number;
   /** Pour les tests : remplace l'appel réseau. */
@@ -30,12 +31,41 @@ const CONSIGNES = `Tu es Lux, l'assistant de l'application catholique Lux Lectio
 
 type Message = { role: "user" | "assistant"; content: string };
 
+async function appelerGemini(
+  options: NonNullable<OptionsAssistant["gemini"]>,
+  system: string,
+  messages: Message[],
+) {
+  const modele = options.modele ?? "gemini-2.5-flash-lite";
+  const reponse = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": options.cle },
+      signal: AbortSignal.timeout(45_000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: messages.map(m => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        })),
+        generationConfig: { maxOutputTokens: 1400 },
+      }),
+    },
+  );
+  if (!reponse.ok) return { ok: false };
+  const corpus = await reponse.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+  const parties = corpus.candidates?.[0]?.content?.parts ?? [];
+  const texte = parties.filter(p => !p.thought).map(p => p.text ?? "").join("\n").trim();
+  return { ok: !!texte, texte };
+}
+
 export function routesAssistant(app: Hono, o: OptionsAssistant) {
   const limite = o.limiteParHeure ?? 30;
   const compteurs = new Map<string, { debut: number; n: number }>();
 
   app.post("/v1/assistant", async (c) => {
-    if (!o.cle && !o.appeler) {
+    if (!o.gemini?.cle && !o.cle && !o.appeler) {
       return c.json({ error: "assistant_indisponible", message: "L’assistant Lux n’est pas encore activé. Revenez bientôt." }, 503);
     }
     const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || "local";
@@ -69,6 +99,7 @@ export function routesAssistant(app: Hono, o: OptionsAssistant) {
     try {
       const r = o.appeler
         ? await o.appeler(requete)
+        : o.gemini?.cle ? await appelerGemini(o.gemini, requete.system, messages)
         : await fetch("https://api.fournisseur.invalid/v1/messages", {
             method: "POST",
             headers: { "content-type": "application/json", "x-api-key": o.cle!, "x-version-api": "2023-06-01" },
