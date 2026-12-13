@@ -203,7 +203,7 @@ export function routesContenus(app: Hono, options: Options) {
       : edition === "aelf" && livre === "Jr" && chapitre === "10" ? ["11"] : [];
     const divergent = livresARevoir.has(livre) || variantes[livre]?.split(",").includes(chapitre);
     const originaux = numeros(texte);
-    const resultats = [];
+    const resultats: { edition: string; nom: string; chapitre: string; versets: string[]; correspondances?: Record<string, string> }[] = [];
     for (const id of ["wlc", "sblgnt", "septante-swete", "vulgate-clementine"]) {
       const fiche = editions.get(id);
       if (!fiche) continue;
@@ -214,9 +214,63 @@ export function routesContenus(app: Hono, options: Options) {
         const versets = originaux.filter(n => /^\d+$/.test(n) && Number(n) >= debut && Number(n) <= fin);
         if (!versets.length || !versets.every(n => disponibles.includes(String(Number(n) + decalage)))) return;
         const correspondances = Object.fromEntries(versets.map(n => [n, String(Number(n) + decalage)]));
-        resultats.push({ edition: id, nom: fiche!.nom, chapitre: cible, versets, correspondances });
+        const entree = resultats.find(r => r.edition === id && r.chapitre === cible);
+        if (entree) {
+          entree.versets.push(...versets);
+          Object.assign(entree.correspondances ??= {}, correspondances);
+        } else {
+          resultats.push({ edition: id, nom: fiche!.nom, chapitre: cible, versets, correspondances });
+        }
       }
       const traductionAncienne = id === "septante-swete" || id === "vulgate-clementine";
+      if (livre === "Ps" && id !== "sblgnt") {
+        const parties: Record<string, [string, string, number, number, number]> = {
+          "9A": ["9", "9", 1, 21, 0],
+          "9B": ["10", "9", 1, 18, 21],
+          "113A": ["114", "113", 1, 8, 0],
+          "113B": ["115", "113", 1, 18, 8],
+          "114": ["116", "114", 1, 9, 0],
+          "115": ["116", "115", 10, 19, -9],
+          "146": ["147", "146", 1, 11, 0],
+          "147": ["147", "147", 12, 20, -11],
+        };
+        const partie = edition === "aelf" ? parties[chapitre] : undefined;
+        if (partie) {
+          const [hebreu, latin, debut, fin, decalage] = partie;
+          if (originaux.length === fin - debut + 1) ajouter(id === "wlc" ? hebreu : latin, debut, fin, id === "wlc" ? 0 : decalage);
+          continue;
+        }
+        if (edition === "crampon-1923" && [9, 10, 114, 115, 116, 147].includes(numero)) {
+          if (id === "wlc") ajouter(chapitre, 1, originaux.length, 0);
+          else if (numero === 9 || numero === 10) ajouter("9", 1, originaux.length, numero === 10 ? 21 : 0);
+          else if (numero === 114 || numero === 115) ajouter("113", 1, originaux.length, numero === 115 ? 8 : 0);
+          else if (numero === 116) {
+            ajouter("114", 1, 9, 0);
+            ajouter("115", 10, 19, -9);
+          } else {
+            ajouter("146", 1, 11, 0);
+            ajouter("147", 12, 20, -11);
+          }
+          continue;
+        }
+      }
+      if (livre === "Gn" && numero === 50 && originaux.length === 26) {
+        if (id === "vulgate-clementine") {
+          ajouter("50", 1, 22, 0);
+          ajouter("50", 23, 26, -1);
+        } else ajouter("50", 1, 26, 0);
+        continue;
+      }
+      if (livre === "Ex" && (numero === 7 || numero === 8)) {
+        if (numero === 7 && originaux.length === 29) {
+          if (traductionAncienne) {
+            ajouter("7", 1, 25, 0);
+            ajouter("8", 26, 29, -25);
+          } else ajouter("7", 1, 29, 0);
+        }
+        if (numero === 8 && originaux.length === 28) ajouter("8", 1, 28, traductionAncienne ? 4 : 0);
+        continue;
+      }
       if (livre === "Ml" && numero === 3 && traductionAncienne && originaux.length === 24) {
         ajouter("3", 1, 18, 0);
         ajouter("4", 19, 24, -18);
