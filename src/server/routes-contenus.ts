@@ -189,7 +189,15 @@ export function routesContenus(app: Hono, options: Options) {
     .map((verset) => verset.n);
   const comparaisons = (edition: string, livre: string, chapitre: string, texte: ChapitreBiblique) => {
     if (edition !== "aelf" && edition !== "crampon-1923") return [];
-    const psautier = livre === "Ps" && chapitre === (edition === "aelf" ? "22" : "23");
+    const numero = Number(chapitre);
+    const hebreu = edition === "aelf" ? (
+      numero <= 8 ? numero : numero >= 10 && numero <= 112 ? numero + 1
+        : numero >= 116 && numero <= 145 ? numero + 1 : numero >= 148 ? numero : null
+    ) : numero;
+    const latin = hebreu === null ? null : hebreu <= 8 ? hebreu
+      : hebreu >= 11 && hebreu <= 113 || hebreu >= 117 && hebreu <= 146 ? hebreu - 1
+      : hebreu >= 148 ? hebreu : null;
+    const psautier = livre === "Ps" && hebreu === 23;
     const relu = psautier ? ["1", "2", "3", "4", "5", "6"]
       : livre === "Jn" && chapitre === "1" || livre === "Gn" && chapitre === "1" ? ["1", "2", "3"]
       : edition === "aelf" && livre === "Jr" && chapitre === "10" ? ["11"] : [];
@@ -198,11 +206,34 @@ export function routesContenus(app: Hono, options: Options) {
     const resultats = [];
     for (const id of ["wlc", "sblgnt", "septante-swete", "vulgate-clementine"]) {
       const fiche = editions.get(id);
-      const cible = psautier ? (id === "wlc" ? "23" : "22") : chapitre;
-      const source = fiche && options.bibles?.lire<ChapitreBiblique>(`${id}/${livre}/${cible}.json`);
-      if (!fiche || !source) continue;
+      if (!fiche) continue;
+      function ajouter(cible: string, debut: number, fin: number, decalage: number) {
+        const source = options.bibles?.lire<ChapitreBiblique>(`${id}/${livre}/${cible}.json`);
+        if (!source) return;
+        const disponibles = numeros(source);
+        const versets = originaux.filter(n => /^\d+$/.test(n) && Number(n) >= debut && Number(n) <= fin);
+        if (!versets.length || !versets.every(n => disponibles.includes(String(Number(n) + decalage)))) return;
+        const correspondances = Object.fromEntries(versets.map(n => [n, String(Number(n) + decalage)]));
+        resultats.push({ edition: id, nom: fiche!.nom, chapitre: cible, versets, correspondances });
+      }
+      const traductionAncienne = id === "septante-swete" || id === "vulgate-clementine";
+      if (livre === "Ml" && numero === 3 && traductionAncienne && originaux.length === 24) {
+        ajouter("3", 1, 18, 0);
+        ajouter("4", 19, 24, -18);
+        continue;
+      }
+      if (livre === "Jl" && traductionAncienne && (numero === 3 || numero === 4)) {
+        if (numero === 3 && originaux.length === 5) ajouter("2", 1, 5, 27);
+        if (numero === 4 && originaux.length === 21) ajouter("3", 1, 21, 0);
+        continue;
+      }
+      const cible = livre === "Ps" ? (id === "wlc" ? hebreu : latin)?.toString() : chapitre;
+      if (!cible) continue;
+      const source = options.bibles?.lire<ChapitreBiblique>(`${id}/${livre}/${cible}.json`);
+      if (!source) continue;
       const versetsSource = numeros(source);
-      const memeSuite = !divergent && originaux.length > 0
+      const psaumeSansFusion = livre === "Ps" && hebreu !== null && latin !== null;
+      const memeSuite = (!divergent || psaumeSansFusion) && originaux.length > 0
         && originaux.length === versetsSource.length
         && originaux.every((n, i) => /^\d+$/.test(n) && n === versetsSource[i]);
       const versets = memeSuite ? originaux : relu.filter((n) => originaux.includes(n) && versetsSource.includes(n));
@@ -218,14 +249,14 @@ export function routesContenus(app: Hono, options: Options) {
       const { livre, chapitre } = c.req.param();
       if (!fiche || !/^[A-Za-z0-9]{1,6}$/.test(livre) || !/^\d{1,3}$/.test(chapitre)) return c.json(invalide, 400);
       const texte = options.bibles?.lire<ChapitreBiblique>(`${edition}/${livre}/${chapitre}.json`);
-      return texte ? c.json({ ...texte, comparaisons: comparaisons(edition, livre, chapitre, texte) }) : c.json(absent(fiche.nom), 404);
+      return texte ? c.json({ ...texte, versionComparaisons: 2, comparaisons: comparaisons(edition, livre, chapitre, texte) }) : c.json(absent(fiche.nom), 404);
     }
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { livre, chapitre } = c.req.param();
     if (!/^[\w]{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
     const ch = edites.chapitreBible(livre, chapitre);
     if (!ch) return c.json({ error: "introuvable", message: `Pas de chapitre ${livre} ${chapitre}` }, 404);
-    return c.json({ ...(ch as object), comparaisons: comparaisons(edition, livre, chapitre, ch as ChapitreBiblique), traduction: "AELF", mention: "Bible liturgique © AELF, Paris." });
+    return c.json({ ...(ch as object), versionComparaisons: 2, comparaisons: comparaisons(edition, livre, chapitre, ch as ChapitreBiblique), traduction: "AELF", mention: "Bible liturgique © AELF, Paris." });
   });
 
   // --- Magistère ----------------------------------------------------------
