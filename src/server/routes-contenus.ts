@@ -82,19 +82,26 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   // --- Bible --------------------------------------------------------------
-  const editions = {
-    aelf: { id: "aelf", nom: "Traduction liturgique officielle", langue: "fr" },
-    "crampon-1923": { id: "crampon-1923", nom: "Bible Augustin Crampon (1923)", langue: "fr" },
-  };
+  type Edition = { id: string; nom: string; langue: string; droits?: string; source?: string };
+  const editions = new Map<string, Edition>([
+    ["aelf", { id: "aelf", nom: "Traduction liturgique officielle", langue: "fr" }],
+    ["crampon-1923", { id: "crampon-1923", nom: "Bible Augustin Crampon (1923)", langue: "fr" }],
+  ]);
+  const sources = options.bibles?.lire<{ editions: Edition[] }>("sources.json");
+  for (const edition of sources?.editions ?? []) {
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(edition.id) && !editions.has(edition.id)) {
+      editions.set(edition.id, edition);
+    }
+  }
   const indexBible = (edition: string) => {
+    if (!editions.has(edition)) return null;
+    type Index = { livres: { id: string; testament: string }[] };
     const index = edition === "aelf"
-      ? contenus?.lire<{ livres: { id: string; testament: string }[] }>("bible/aelf/index.json")
-      : edition === "crampon-1923"
-        ? options.bibles?.lire<{ livres: { id: string; testament: string }[] }>("crampon-1923/index.json")
-        : null;
+      ? contenus?.lire<Index>("bible/aelf/index.json")
+      : options.bibles?.lire<Index>(`${edition}/index.json`);
     return index && { ...index, livres: index.livres.map((l) => l.id === "Ps" ? { ...l, testament: "ancien" } : l) };
   };
-  app.get("/v1/bibles", (c) => c.json({ editions: Object.values(editions).filter((e) => indexBible(e.id)) }));
+  app.get("/v1/bibles", (c) => c.json({ editions: [...editions.values()].filter((e) => indexBible(e.id)) }));
 
   app.get("/v1/bible", (c) => {
     const index = indexBible(c.req.query("edition") ?? "aelf");
@@ -102,13 +109,14 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   app.get("/v1/bible/:livre/:chapitre", (c) => {
-    if (c.req.query("edition") === "crampon-1923") {
+    const edition = c.req.query("edition") ?? "aelf";
+    if (edition !== "aelf") {
+      const fiche = editions.get(edition);
       const { livre, chapitre } = c.req.param();
-      if (!/^[A-Za-z0-9]{1,6}$/.test(livre) || !/^\d{1,3}$/.test(chapitre)) return c.json(invalide, 400);
-      const texte = options.bibles?.lire(`crampon-1923/${livre}/${chapitre}.json`);
-      return texte ? c.json(texte) : c.json(absent("Crampon 1923"), 404);
+      if (!fiche || !/^[A-Za-z0-9]{1,6}$/.test(livre) || !/^\d{1,3}$/.test(chapitre)) return c.json(invalide, 400);
+      const texte = options.bibles?.lire(`${edition}/${livre}/${chapitre}.json`);
+      return texte ? c.json(texte) : c.json(absent(fiche.nom), 404);
     }
-    if (c.req.query("edition") && c.req.query("edition") !== "aelf") return c.json(invalide, 400);
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { livre, chapitre } = c.req.param();
     if (!/^[\w]{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
