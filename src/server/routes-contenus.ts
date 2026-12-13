@@ -108,21 +108,124 @@ export function routesContenus(app: Hono, options: Options) {
     return index ? c.json(index) : c.json(absent("Bible"), 404);
   });
 
+  // Chapitres signalés dans TVTMS (STEPBible.org, CC BY 4.0).
+  // https://github.com/STEPBible/STEPBible-Data/tree/master/Versification
+  const variantes: Record<string, string> = {
+    '1Ch': "5,6,11,12,20",
+    '1Co': "7,10,11,13,16",
+    '1EsG': "1,2,3,5,6,8",
+    '1Jn': "2,5",
+    '1M': "1,12,13",
+    '1P': "2,3",
+    '1R': "2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22",
+    '1S': "17,18,20,21,23,24",
+    '1Th': "1,2,4,5",
+    '1Tm': "6",
+    '2Ch': "1,2,13,14,36,37",
+    '2Co': "1,2,5,8,10,11,13",
+    '2M': "2,12,15",
+    '2R': "11,12",
+    '2S': "18,19",
+    '2Th': "1,2,3",
+    '2Tm': "4",
+    '3Jn': "1,14",
+    '4M': "7,8,12",
+    'Ac': "2,3,4,5,7,8,9,11,13,14,15,16,18,19,24,28",
+    'Ag': "1,2",
+    'Am': "6",
+    'Ap': "2,12,13,17,18",
+    'Ba': "3,6",
+    'Bel': "1",
+    'Col': "1,4",
+    'Ct': "1,5,6,7",
+    'Dn': "3,4,5,6,12,13,14",
+    'Dt': "5,12,13,14,22,23,24,28,29",
+    'Ep': "1,2,3,5,6",
+    'Est': "1,3,4,5,8,9,10,11,12,13,14,15,16",
+    'EstG': "1,3,4,5,8,10,11,12,13,14,15,16",
+    'Ex': "7,8,20,21,22,25,28,35,36,37,38,39,40",
+    'Ez': "2,7,20,21",
+    'Ga': "2,5,6",
+    'Gn': "2,3,5,6,31,32,36,37,49,50",
+    'He': "1,3,7,10,12,13",
+    'Is': "2,8,9,45,56,63,64",
+    'Jb': "16,22,27,29,33,35,36,38,39,40,41,42",
+    'Jdt': "1,2,3,4,5,7,8,9,10,11,13,14,15,16",
+    'Jg': "5,21",
+    'Jl': "2,3,4",
+    'Jn': "1,4,5,6,7,8,9,11,13",
+    'Jon': "1,2",
+    'Jos': "4,5,6,8,9,10,13,21,24",
+    'Jr': "8,9,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51",
+    'Lc': "1,4,6,7,8,9,10,14,16,17,19,20,22,23,24",
+    'Lv': "5,6,7,14,16,26",
+    'Mc': "3,4,6,7,8,9,11,12,13,15,16",
+    'Mi': "4,5",
+    'Ml': "3,4",
+    'Mt': "2,5,6,9,10,12,15,17,18,20,21,23,24,27",
+    'Na': "1,2",
+    'Nb': "1,6,10,11,12,13,16,17,20,25,26,29,30",
+    'Ne': "3,4,7,9,10,12",
+    'Os': "1,2,6,11,12,13,14",
+    'Ph': "1,2,3,4",
+    'Phm': "1",
+    'Pr': "4,18,19,20",
+    'Ps': "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,151",
+    'Ps151': "1",
+    'Qo': "4,5,6,7",
+    'Rm': "1,3,5,7,9,14,16",
+    'Sg': "2,5,6,9,11,12,17,19",
+    'Si': "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51",
+    'So': "2,3",
+    'Sus': "1",
+    'Tb': "1,2,3,4,5,6,7,8,9,10,11,13,14",
+    'Tt': "3",
+    'Za': "1,2,3,4",
+  };
+  const livresARevoir = new Set(["Ps", "Est", "Dn", "Jr", "Ba", "Tb", "Si", "Jdt", "1M", "2M"]);
+  type ChapitreBiblique = { versets?: { n: string; texte: string }[] };
+  const numeros = (texte: ChapitreBiblique) => (texte.versets ?? [])
+    .filter((verset) => verset.texte.trim())
+    .map((verset) => verset.n);
+  const comparaisons = (edition: string, livre: string, chapitre: string, texte: ChapitreBiblique) => {
+    if (edition !== "aelf" && edition !== "crampon-1923") return [];
+    const psautier = livre === "Ps" && chapitre === (edition === "aelf" ? "22" : "23");
+    const relu = psautier ? ["1", "2", "3", "4", "5", "6"]
+      : livre === "Jn" && chapitre === "1" || livre === "Gn" && chapitre === "1" ? ["1", "2", "3"]
+      : edition === "aelf" && livre === "Jr" && chapitre === "10" ? ["11"] : [];
+    const divergent = livresARevoir.has(livre) || variantes[livre]?.split(",").includes(chapitre);
+    const originaux = numeros(texte);
+    const resultats = [];
+    for (const id of ["wlc", "sblgnt", "septante-swete", "vulgate-clementine"]) {
+      const fiche = editions.get(id);
+      const cible = psautier ? (id === "wlc" ? "23" : "22") : chapitre;
+      const source = fiche && options.bibles?.lire<ChapitreBiblique>(`${id}/${livre}/${cible}.json`);
+      if (!fiche || !source) continue;
+      const versetsSource = numeros(source);
+      const memeSuite = !divergent && originaux.length > 0
+        && originaux.length === versetsSource.length
+        && originaux.every((n, i) => /^\d+$/.test(n) && n === versetsSource[i]);
+      const versets = memeSuite ? originaux : relu.filter((n) => originaux.includes(n) && versetsSource.includes(n));
+      if (versets.length) resultats.push({ edition: id, nom: fiche.nom, chapitre: cible, versets });
+    }
+    return resultats;
+  };
+
   app.get("/v1/bible/:livre/:chapitre", (c) => {
     const edition = c.req.query("edition") ?? "aelf";
     if (edition !== "aelf") {
       const fiche = editions.get(edition);
       const { livre, chapitre } = c.req.param();
       if (!fiche || !/^[A-Za-z0-9]{1,6}$/.test(livre) || !/^\d{1,3}$/.test(chapitre)) return c.json(invalide, 400);
-      const texte = options.bibles?.lire(`${edition}/${livre}/${chapitre}.json`);
-      return texte ? c.json(texte) : c.json(absent(fiche.nom), 404);
+      const texte = options.bibles?.lire<ChapitreBiblique>(`${edition}/${livre}/${chapitre}.json`);
+      return texte ? c.json({ ...texte, comparaisons: comparaisons(edition, livre, chapitre, texte) }) : c.json(absent(fiche.nom), 404);
     }
     if (!options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { livre, chapitre } = c.req.param();
     if (!/^[\w]{1,5}$/.test(livre) || !/^\w{1,4}$/.test(chapitre)) return c.json({ error: "bad_request", message: "livre ou chapitre invalide" }, 400);
     const ch = edites.chapitreBible(livre, chapitre);
     if (!ch) return c.json({ error: "introuvable", message: `Pas de chapitre ${livre} ${chapitre}` }, 404);
-    return c.json({ ...(ch as object), traduction: "AELF", mention: "Bible liturgique © AELF, Paris." });
+    return c.json({ ...(ch as object), comparaisons: comparaisons(edition, livre, chapitre, ch as ChapitreBiblique), traduction: "AELF", mention: "Bible liturgique © AELF, Paris." });
   });
 
   // --- Magistère ----------------------------------------------------------
