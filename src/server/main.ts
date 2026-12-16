@@ -48,8 +48,6 @@ const app = createApp({
   textesPublics: process.env.LUXLECTIO_TEXTES_PUBLICS === "1",
   assistant: {
     gemini: cleGemini ? { cle: cleGemini, modele: process.env.LUXLECTIO_GEMINI_MODELE || undefined } : undefined,
-    cle: process.env.LUXLECTIO_ASSISTANT_CLE || undefined,
-    modele: process.env.LUXLECTIO_ASSISTANT_MODELE || undefined,
     limiteParHeure: Number(process.env.LUXLECTIO_ASSISTANT_LIMITE) || undefined,
   },
   serveur: { dossierDonnees: donnees, commandeMaj: process.env.LUXLECTIO_COMMANDE_MAJ || undefined },

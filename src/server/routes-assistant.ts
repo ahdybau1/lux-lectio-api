@@ -3,8 +3,8 @@
  * Le modèle est appelé côté serveur (la clé ne quitte jamais le serveur).
  *
  * Réglages :
- *   LUXLECTIO_ASSISTANT_CLE     clé du fournisseur (sans elle, l'assistant répond « indisponible »)
- *   LUXLECTIO_ASSISTANT_MODELE  modèle (par défaut modele-par-defaut)
+ *   LUXLECTIO_GEMINI_CLE        clé Gemini (sans elle, l'assistant répond « indisponible »)
+ *   LUXLECTIO_GEMINI_MODELE     modèle (par défaut gemini-2.5-flash-lite)
  *   LUXLECTIO_ASSISTANT_LIMITE  questions par heure et par adresse (par défaut 30)
  *
  * Copyright (c) 2026 Ahoufack Dylanne Baudouin. Tous droits réservés.
@@ -12,9 +12,7 @@
 import type { Hono } from "hono";
 
 export interface OptionsAssistant {
-  cle?: string;
   gemini?: { cle: string; modele?: string };
-  modele?: string;
   limiteParHeure?: number;
   /** Pour les tests : remplace l'appel réseau. */
   appeler?: (corps: unknown) => Promise<{ ok: boolean; texte?: string }>;
@@ -65,7 +63,7 @@ export function routesAssistant(app: Hono, o: OptionsAssistant) {
   const compteurs = new Map<string, { debut: number; n: number }>();
 
   app.post("/v1/assistant", async (c) => {
-    if (!o.gemini?.cle && !o.cle && !o.appeler) {
+    if (!o.gemini?.cle && !o.appeler) {
       return c.json({ error: "assistant_indisponible", message: "L’assistant Lux n’est pas encore activé. Revenez bientôt." }, 503);
     }
     const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || "local";
@@ -91,24 +89,11 @@ export function routesAssistant(app: Hono, o: OptionsAssistant) {
 
     const contexte = JSON.stringify(corps.contexte ?? {}).slice(0, 6000);
     const requete = {
-      model: o.modele ?? "modele-par-defaut",
-      max_tokens: 900,
       system: `${CONSIGNES}\n\nContexte liturgique de l'utilisateur (JSON) : ${contexte}`,
       messages,
     };
     try {
-      const r = o.appeler
-        ? await o.appeler(requete)
-        : o.gemini?.cle ? await appelerGemini(o.gemini, requete.system, messages)
-        : await fetch("https://api.fournisseur.invalid/v1/messages", {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-api-key": o.cle!, "x-version-api": "2023-06-01" },
-            body: JSON.stringify(requete),
-          }).then(async (res) => {
-            if (!res.ok) return { ok: false };
-            const d = (await res.json()) as { content?: { type: string; text?: string }[] };
-            return { ok: true, texte: (d.content ?? []).filter((x) => x.type === "text").map((x) => x.text).join("\n").trim() };
-          });
+      const r = o.appeler ? await o.appeler(requete) : await appelerGemini(o.gemini!, requete.system, messages);
       if (!r.ok || !r.texte) return c.json({ error: "assistant_erreur", message: "L’assistant n’a pas pu répondre. Réessayez." }, 502);
       return c.json({ reponse: r.texte });
     } catch {
