@@ -62,6 +62,8 @@ export function routesAssistant(app: Hono, o: OptionsAssistant) {
   const limite = o.limiteParHeure ?? 30;
   const compteurs = new Map<string, { debut: number; n: number }>();
 
+  app.get("/v1/assistant", (c) => c.json({ actif: !!(o.gemini?.cle || o.appeler) }));
+
   app.post("/v1/assistant", async (c) => {
     if (!o.gemini?.cle && !o.appeler) {
       return c.json({ error: "assistant_indisponible", message: "L’assistant Lux n’est pas encore activé. Revenez bientôt." }, 503);
