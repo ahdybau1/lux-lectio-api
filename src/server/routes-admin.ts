@@ -43,8 +43,9 @@ const CHAMPS: Record<TypeEditable, string[]> = {
   documents: ["titre", "genre", "date", "langue", "texte", "source", "droits", "url"],
   bible: ["texte"],
   conciles: ["histoireTexte"],
+  annexes: ["commentaire", "priereUniverselle", "publie"],
 };
-const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [], documents: [], bible: [], conciles: [] };
+const OBLIGATOIRES: Record<TypeEditable, string[]> = { saints: ["nom"], prieres: ["titre", "categorie"], citations: ["auteurNom", "texte", "reference"], papes: [], documents: [], bible: [], conciles: [], annexes: [] };
 
 function nettoyerDonnees(type: TypeEditable, brut: Record<string, unknown>): { donnees?: Record<string, unknown>; erreur?: string } {
   const d: Record<string, unknown> = {};
@@ -264,7 +265,7 @@ export function routesAdmin(app: Hono, o: OptionsAdmin) {
   });
 
   // --- Contenus éditables : saints, prières, citations, papes ----------------------
-  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t) && !["documents", "bible", "conciles"].includes(t);
+  const typeValide = (t: string): t is TypeEditable => (TYPES_EDITABLES as readonly string[]).includes(t) && !["documents", "bible", "conciles", "annexes"].includes(t);
   const sansAccent = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
   function listeType(type: TypeEditable): Record<string, unknown>[] {

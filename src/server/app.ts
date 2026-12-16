@@ -21,6 +21,7 @@ import { pageDocumentation, pageLecteur } from "./pages.js";
 import { pageBible, pageMagistere, pagePrieres, pageSaints } from "./pages-contenus.js";
 import { routesContenus } from "./routes-contenus.js";
 import { routesAssistant, type OptionsAssistant } from "./routes-assistant.js";
+import { routesAnnexes } from "./routes-annexes.js";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { Corrections, DepotCorrige } from "../textes/corrections.js";
 import { Surcharges } from "../contenus/surcharges.js";
@@ -364,6 +365,7 @@ export function createApp(config: AppConfig) {
     zones: () => Object.keys(zonesBrutes),
     contenus: config.contenus,
   });
+  routesAnnexes(app, config.surcharges);
   if (config.cleAdmin && config.serveur) routesServeur(app, config.serveur);
 
   app.get("/", (c) => c.html(pageLecteur()));
