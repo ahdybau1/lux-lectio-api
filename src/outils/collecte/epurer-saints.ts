@@ -68,10 +68,10 @@ async function main() {
     // Sans autorité précisée : on garde, sauf si Wikidata le rattache à une autre Église et jamais à l'Église catholique.
     const e = fiches.get(s.id);
     const rattachements = e ? [...valeurs(e, "P1049"), ...valeurs(e, "P140")].map(itemDe).filter((x): x is string => !!x) : [];
-    // Les saints d'avant la séparation de 1054 appartiennent à l'Église indivise : on les garde.
+    // Les saints d’avant la séparation de 1054 (ou de date inconnue, souvent des martyrs anciens) sont gardés.
     const mort = (e ? dateWikidata(valeurs(e, "P570")[0]) : undefined) ?? s.mort ?? "";
     const annee = /^-/.test(mort) ? 0 : Number(mort.slice(0, 4)) || null;
-    if (annee !== null && annee < 1054) return true;
+    if (annee === null || annee < 1054) return true;
     if (rattachements.length && !rattachements.some(estCatholique) && rattachements.some(autreEglise)) {
       retires.push({ id: s.id, nom: s.nom, raison: `rattaché à : ${rattachements.map((q) => libelle(eglises.get(q))).join(", ")}` });
       return false;
@@ -80,7 +80,7 @@ async function main() {
   });
 
   journal(`BILAN : ${gardes.length} gardés, ${retires.length} retirés`);
-  for (const r of retires.slice(0, 40)) journal(`   - ${r.nom} (${r.id}) : ${r.raison}`);
+  for (const r of retires.slice(0, 400)) journal(`   - ${r.nom} (${r.id}) : ${r.raison}`);
   if (process.argv.includes("--essai")) return;
 
   copyFileSync(fichier, join(contenus, "saints", "saints.avant-epuration.json"));
