@@ -106,16 +106,6 @@ export async function collecterSaints(http: Http, sortie: string, o: OptionsPers
     const e = fiches.get(id);
     if (!e) continue;
     const ds = declarations.get(id)!.filter(catholique);
-    // Sans autorité précisée, on ne garde que les saints de l'Église indivise (avant 1054)
-    // ou ceux que Wikidata dit vénérés par l'Église catholique (P1049) : sinon, un saint
-    // reconnu seulement par une Église orthodoxe ou anglicane passerait.
-    if (ds.every((d) => d.pars.length === 0)) {
-      const annee = Number((dateWikidata(valeurs(e, "P570")[0]) ?? "").replace(/^-/, "").slice(0, 4)) || null;
-      const veneres = valeurs(e, "P1049").map(itemDe);
-      const parLEglise = veneres.some((v) => v && EGLISES_CATHOLIQUES.has(v));
-      const autreEglise = veneres.length > 0 && !parLEglise;
-      if (autreEglise || (!parLEglise && (annee === null || annee >= 1054))) continue;
-    }
     const statut = ds.some((d) => d.statut === "Q43115") ? "saint" : STATUTS[ds[0]!.statut] ?? "bienheureux";
     const fetes = [...new Set(valeurs(e, "P841").map((v) => jourDepuisLibelle(libelle(jours.get(itemDe(v) ?? "")))).filter((x): x is string => !!x))];
     const image = valeurs(e, "P18")[0]?.mainsnak.datavalue?.value as string | undefined;

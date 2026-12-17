@@ -12,14 +12,14 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ecrireJson, Http, journal } from "./http.js";
 import { EGLISES_CATHOLIQUES, NON_CATHOLIQUE } from "./saints-papes.js";
-import { dateWikidata, entites, itemDe, libelle, qid, sparql, valeurs } from "./wikimedia.js";
+import { entites, itemDe, libelle, qid, sparql, valeurs } from "./wikimedia.js";
 
 const arg = (n: string) => {
   const i = process.argv.indexOf(`--${n}`);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 
-interface Fiche { id: string; nom: string; mort?: string | null; fetes: string[] }
+interface Fiche { id: string; nom: string; fetes: string[] }
 
 async function main() {
   const contenus = resolve(arg("contenus") ?? "");
@@ -50,28 +50,29 @@ async function main() {
   const sansPrecision = donnees.saints.filter((s) => (pars.get(s.id) ?? [[]]).every((d) => d.length === 0)).map((s) => s.id);
   const fiches = await entites(http, sansPrecision, "frwiki");
 
+  // Églises et religions citées (P1049 « vénéré par », P140 « religion ») : libellés pour les reconnaître.
+  const citees = [...new Set([...fiches.values()].flatMap((e) => [...valeurs(e, "P1049"), ...valeurs(e, "P140")].map(itemDe)).filter((x): x is string => !!x))];
+  const eglises = await entites(http, citees, "frwiki");
+  const estCatholique = (q: string) => EGLISES_CATHOLIQUES.has(q) || /catholique|catholic/i.test(libelle(eglises.get(q)));
+  const autreEglise = (q: string) => !estCatholique(q) && NON_CATHOLIQUE.test(libelle(eglises.get(q)));
+
   const retires: { id: string; nom: string; raison: string }[] = [];
   const gardes = donnees.saints.filter((s) => {
     const ds = pars.get(s.id) ?? [[]];
     const precises = ds.filter((d) => d.length > 0);
     if (precises.length) {
-      if (precises.some((d) => d.some(autoriteCatholique))) return true;
-      retires.push({ id: s.id, nom: s.nom, raison: "reconnu par une autre Église" });
+      if (precises.some((d) => d.some(autoriteCatholique)) || ds.some((d) => d.length === 0)) return true;
+      retires.push({ id: s.id, nom: s.nom, raison: "titre conféré par une autre Église" });
       return false;
     }
+    // Sans autorité précisée : on garde, sauf si Wikidata le rattache à une autre Église et jamais à l'Église catholique.
     const e = fiches.get(s.id);
-    const mort = e ? dateWikidata(valeurs(e, "P570")[0]) : s.mort ?? undefined;
-    const annee = Number((mort ?? "").replace(/^-/, "").slice(0, 4)) || null;
-    const veneres = e ? valeurs(e, "P1049").map(itemDe) : [];
-    const parLEglise = veneres.some((v) => v && EGLISES_CATHOLIQUES.has(v));
-    if (parLEglise) return true;
-    if (veneres.length) {
-      retires.push({ id: s.id, nom: s.nom, raison: "vénéré par une autre Église" });
+    const rattachements = e ? [...valeurs(e, "P1049"), ...valeurs(e, "P140")].map(itemDe).filter((x): x is string => !!x) : [];
+    if (rattachements.length && !rattachements.some(estCatholique) && rattachements.some(autreEglise)) {
+      retires.push({ id: s.id, nom: s.nom, raison: `rattaché à : ${rattachements.map((q) => libelle(eglises.get(q))).join(", ")}` });
       return false;
     }
-    if (annee !== null && annee < 1054) return true;
-    retires.push({ id: s.id, nom: s.nom, raison: annee === null ? "date et autorité inconnues" : `après 1054 sans reconnaissance catholique (${annee})` });
-    return false;
+    return true;
   });
 
   journal(`${gardes.length} gardés, ${retires.length} retirés`);
@@ -83,7 +84,7 @@ async function main() {
   for (const s of gardes) for (const f of s.fetes) (parDate[f] ??= []).push(s.id);
   ecrireJson(fichier, {
     ...donnees,
-    note: "Saints et bienheureux reconnus par l'Église catholique d'après Wikidata (autorité catholique, vénération par l'Église catholique, ou Église indivise avant 1054).",
+    note: "Saints et bienheureux de l'Église catholique d'après Wikidata ; ceux que Wikidata rattache seulement à une autre Église sont écartés.",
     epuration: new Date().toISOString(),
     saints: gardes,
     parDate,

@@ -65,6 +65,13 @@ node dist/outils/collecte/index.js --sortie "/c/Users/ahdybau/lux-lectio-donnees
 | `citations` | Wikiquote | Citations des saints et des papes, avec leur référence (œuvre, chapitre). Les citations « rapportées » ou « attribuées », souvent fausses, sont écartées |
 | `prieres` | vatican.va, Wikisource | Prières communes du Compendium, prières des papes, prières, litanies et hymnes de Wikisource |
 
+Après la collecte des saints, écarter ceux que Wikidata rattache seulement à une autre Église (orthodoxe, anglicane…) :
+
+```bash
+cd /c/Users/ahdybau/lux-lectio-api
+node dist/outils/collecte/epurer-saints.js --contenus "/c/Users/ahdybau/lux-lectio-donnees/contenus"
+```
+
 Options : `--seulement saints,papes`, `--papes leon-xiv,francois`, `--limite 50` (essai), `--sans-images`, `--sans-ecrits`, `--bavard`.
 
 Droits : biographies Wikipédia sous CC BY-SA 4.0 (la source est affichée) ; images Commons avec auteur et licence de chaque fichier ; textes Wikisource du domaine public ; textes du Saint-Siège réservés aux clés d'API en ligne.
