@@ -36,10 +36,10 @@ export interface OptionsPersonnes {
 }
 
 const STATUTS: Record<string, string> = { Q43115: "saint", Q51626: "bienheureux" };
-const NON_CATHOLIQUE = /orthodoxe|anglican|luth[ée]rien|copte|arm[ée]nienne apostolique|syriaque orthodoxe|assyrienne|[ée]piscopal|[ée]glise d'angleterre|protestant|r[ée]form[ée]e|vieille-catholique|mormon/i;
+export const NON_CATHOLIQUE = /orthodoxe|anglican|luth[ée]rien|copte|arm[ée]nienne apostolique|syriaque orthodoxe|assyrienne|[ée]piscopal|[ée]glise d'angleterre|protestant|r[ée]form[ée]e|vieille-catholique|mormon/i;
 
 /** Église catholique et principales Églises catholiques orientales (Wikidata). */
-const EGLISES_CATHOLIQUES = new Set(["Q9592", "Q1690991", "Q841208", "Q578227", "Q1342012", "Q838306", "Q1338133"]);
+export const EGLISES_CATHOLIQUES = new Set(["Q9592", "Q1690991", "Q841208", "Q578227", "Q1342012", "Q838306", "Q1338133"]);
 
 export interface FicheSaint {
   id: string;
