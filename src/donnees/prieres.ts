@@ -98,7 +98,7 @@ export const PRIERES: Priere[] = [
     categorie: "mariales",
     francais: [
       "V/ L’ange du Seigneur apporta l’annonce à Marie,\nR/ Et elle conçut du Saint-Esprit.\nJe vous salue, Marie…",
-      "V/ Voici la servante du Seigneur,\nR/ Qu’il me soit fait selon ta parole.\nJe vous salue, Marie…",
+      "V/ Voici la servante du Seigneur,\nR/ Qu’il me soit fait selon votre parole.\nJe vous salue, Marie…",
       "V/ Et le Verbe s’est fait chair,\nR/ Et il a habité parmi nous.\nJe vous salue, Marie…",
       "V/ Priez pour nous, sainte Mère de Dieu,\nR/ Afin que nous soyons rendus dignes des promesses du Christ.",
       "Prions le Seigneur.\nQue ta grâce, Seigneur notre Père, se répande en nos cœurs : par le message de l’ange, tu nous as fait connaître l’incarnation de ton Fils bien-aimé ; conduis-nous, par sa passion et par sa croix, jusqu’à la gloire de la résurrection. Par Jésus, le Christ, notre Seigneur.\nAmen.",

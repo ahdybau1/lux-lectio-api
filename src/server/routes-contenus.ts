@@ -8,7 +8,6 @@ import type { Hono } from "hono";
 import type { LecteurContenus } from "../contenus/depot.js";
 import { PAPES, SOURCE_PAPES } from "../donnees/papes.js";
 import { CATEGORIES_PRIERES } from "../donnees/prieres.js";
-import { PRIERES_TRADUITES } from "../donnees/prieres-traductions.js";
 import { liturgicalDay } from "../calendar.js";
 import { CALENDRIER_DE_ZONE } from "../calendars.js";
 import { GENERAL_ROMAN_CALENDAR } from "../sanctoral.js";
@@ -56,6 +55,20 @@ function plage(elements: Element[], de: number, a: number): Element[] {
   // Un titre qui précède immédiatement le premier numéro de la plage le présente.
   return sortie;
 }
+
+/** Prières de Wikisource retenues après relecture (la collecte ramenait aussi des hymnes nationaux, des chants politiques et des poèmes). */
+const PRIERES_WIKISOURCE = new Set([
+  "ws-cantique-des-creatures",
+  "ws-consecration-a-jesus-christ",
+  "ws-hodie-christus-natus-est-bilingue",
+  "ws-litanies-du-sacre-coeur-de-jesus",
+  "ws-priere-a-jesus-crucifie",
+  "ws-priere-de-wessobrunn",
+  "ws-priere-scoute",
+  "ws-priere-des-chefs-scouts",
+  "ws-sainte-mere-de-dieu",
+  "ws-jeanne-d-arc-hymne-a-la-sainte-vierge",
+]);
 
 const sansAccent = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -575,26 +588,31 @@ export function routesContenus(app: Hono, options: Options) {
   });
 
   // --- Prières ------------------------------------------------------------
+  /** Langue d'une prière du Saint-Siège, d'après son adresse (…/content/<pape>/<langue>/…). */
+  const langueDe = (p: { url?: unknown }): string => (typeof p.url === "string" ? (/\/content\/[^/]+\/([a-z]{2})\//.exec(p.url)?.[1] ?? "fr") : "fr");
+  /**
+   * Prières publiques : en français (jamais de traduction automatique) et, pour la collecte de
+   * Wikisource, seulement les vraies prières chrétiennes (la collecte ramenait aussi des hymnes
+   * nationaux, des chants politiques et des poèmes).
+   */
+  const publique = (p: { id: string; url?: unknown }) => langueDe(p) === "fr" && (!p.id.startsWith("ws-") || PRIERES_WIKISOURCE.has(p.id));
+  const prieresFrancaises = () => edites.prieres().filter(publique);
+
   app.get("/v1/prieres", (c) => {
-    const toutes = edites.prieres();
+    const toutes = c.req.query("langues") === "toutes" ? edites.prieres() : prieresFrancaises();
     const categories: Record<string, string> = { ...CATEGORIES_PRIERES };
     for (const p of toutes) categories[p.categorie] ??= p.categorie;
     const q = sansAccent(c.req.query("q") ?? "");
-    const liste = toutes.map(({ id, titre, categorie }) => ({ id, titre: PRIERES_TRADUITES[id]?.titre ?? titre, categorie })).filter((p) => !q || sansAccent(p.titre).includes(q));
+    const liste = toutes.map(({ id, titre, categorie }) => ({ id, titre, categorie })).filter((p) => !q || sansAccent(p.titre).includes(q));
     return c.json({ categories, nombre: liste.length, prieres: liste });
   });
 
   app.get("/v1/prieres/:id", (c) => {
-    const k = edites.prieres().find((x) => x.id === c.req.param("id"));
+    const k = edites.prieres().find((x) => x.id === c.req.param("id") && (x.id.startsWith("ws-") ? PRIERES_WIKISOURCE.has(x.id) : true));
     if (!k) return c.json({ error: "introuvable", message: "prière inconnue" }, 404);
     if (sousDroits({ droits: k.droits, source: k.source }) && !options.autorise(c.req.header("x-api-key"))) return c.json(licence, 401);
     const { origine: _o, ...p } = k;
-    const traduction = PRIERES_TRADUITES[k.id];
-    return c.json({
-      ...p,
-      ...(traduction ? { ...traduction, traduction: "Français · traduction automatique de l’italien" } : {}),
-      reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined),
-    });
+    return c.json({ ...p, langue: langueDe(p), reference: p.reference ?? ([p.source, p.droits].filter(Boolean).join(" — ") || undefined) });
   });
 
   // --- Recherche globale ---------------------------------------------------------
@@ -614,7 +632,7 @@ export function routesContenus(app: Hono, options: Options) {
 
     const lesSaints = (saints()?.saints ?? []).filter((x) => trouve(x.nom, x.description)).map((x) => ({ id: x.id, nom: x.nom, fetes: x.fetes, route: `/v1/saints/${x.id}` }));
     const papes = PAPES.filter((p) => trouve(p.nom, p.id)).map((p) => ({ id: p.id, nom: p.nom, numero: p.numero, route: `/v1/papes/${p.id}` }));
-    const prieres = edites.prieres().filter((p) => trouve(PRIERES_TRADUITES[p.id]?.titre ?? p.titre, p.categorie)).map((p) => ({ id: p.id, titre: PRIERES_TRADUITES[p.id]?.titre ?? p.titre, categorie: p.categorie, route: `/v1/prieres/${p.id}` }));
+    const prieres = prieresFrancaises().filter((p) => trouve(p.titre, p.categorie)).map((p) => ({ id: p.id, titre: p.titre, categorie: p.categorie, route: `/v1/prieres/${p.id}` }));
     const citations = (edites.citations()?.citations ?? []).filter((x) => trouve(x.texte, x.auteurNom)).map((x) => ({ id: x.id, auteur: x.auteurNom, texte: x.texte, reference: x.reference }));
     const index = options.contenus?.lire<{ livres: { id: string; nom: string; chapitres: string[] }[] }>("bible/aelf/index.json");
     const livres = (index?.livres ?? []).filter((l) => trouve(l.nom, l.id)).map((l) => ({ id: l.id, nom: l.nom, chapitres: l.chapitres.length, route: `/v1/bible/${l.id}/${l.chapitres[0] ?? "1"}` }));
