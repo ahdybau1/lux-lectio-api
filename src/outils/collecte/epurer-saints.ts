@@ -19,6 +19,9 @@ const arg = (n: string) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 
+/** Saints catholiques que Wikidata rattache aussi (ou seulement) à une Église orthodoxe. */
+const TOUJOURS_GARDES = new Set(["Q267773" /* Hélène d'Anjou, reine de Serbie, catholique */]);
+
 interface Fiche { id: string; nom: string; mort?: string | null; fetes: string[] }
 
 async function main() {
@@ -65,6 +68,7 @@ async function main() {
       retires.push({ id: s.id, nom: s.nom, raison: "titre conféré par une autre Église" });
       return false;
     }
+    if (TOUJOURS_GARDES.has(s.id)) return true;
     // Sans autorité précisée : on garde, sauf si Wikidata le rattache à une autre Église et jamais à l'Église catholique.
     const e = fiches.get(s.id);
     const rattachements = e ? [...valeurs(e, "P1049"), ...valeurs(e, "P140")].map(itemDe).filter((x): x is string => !!x) : [];
