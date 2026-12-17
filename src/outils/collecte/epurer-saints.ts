@@ -12,14 +12,14 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ecrireJson, Http, journal } from "./http.js";
 import { EGLISES_CATHOLIQUES, NON_CATHOLIQUE } from "./saints-papes.js";
-import { entites, itemDe, libelle, qid, sparql, valeurs } from "./wikimedia.js";
+import { dateWikidata, entites, itemDe, libelle, qid, sparql, valeurs } from "./wikimedia.js";
 
 const arg = (n: string) => {
   const i = process.argv.indexOf(`--${n}`);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 
-interface Fiche { id: string; nom: string; fetes: string[] }
+interface Fiche { id: string; nom: string; mort?: string | null; fetes: string[] }
 
 async function main() {
   const contenus = resolve(arg("contenus") ?? "");
@@ -68,6 +68,10 @@ async function main() {
     // Sans autorité précisée : on garde, sauf si Wikidata le rattache à une autre Église et jamais à l'Église catholique.
     const e = fiches.get(s.id);
     const rattachements = e ? [...valeurs(e, "P1049"), ...valeurs(e, "P140")].map(itemDe).filter((x): x is string => !!x) : [];
+    // Les saints d'avant la séparation de 1054 appartiennent à l'Église indivise : on les garde.
+    const mort = (e ? dateWikidata(valeurs(e, "P570")[0]) : undefined) ?? s.mort ?? "";
+    const annee = /^-/.test(mort) ? 0 : Number(mort.slice(0, 4)) || null;
+    if (annee !== null && annee < 1054) return true;
     if (rattachements.length && !rattachements.some(estCatholique) && rattachements.some(autreEglise)) {
       retires.push({ id: s.id, nom: s.nom, raison: `rattaché à : ${rattachements.map((q) => libelle(eglises.get(q))).join(", ")}` });
       return false;
@@ -75,7 +79,7 @@ async function main() {
     return true;
   });
 
-  journal(`${gardes.length} gardés, ${retires.length} retirés`);
+  journal(`BILAN : ${gardes.length} gardés, ${retires.length} retirés`);
   for (const r of retires.slice(0, 40)) journal(`   - ${r.nom} (${r.id}) : ${r.raison}`);
   if (process.argv.includes("--essai")) return;
 
@@ -84,7 +88,7 @@ async function main() {
   for (const s of gardes) for (const f of s.fetes) (parDate[f] ??= []).push(s.id);
   ecrireJson(fichier, {
     ...donnees,
-    note: "Saints et bienheureux de l'Église catholique d'après Wikidata ; ceux que Wikidata rattache seulement à une autre Église sont écartés.",
+    note: "Saints et bienheureux de l'Église catholique d'après Wikidata ; après 1054, ceux que Wikidata rattache seulement à une autre Église sont écartés.",
     epuration: new Date().toISOString(),
     saints: gardes,
     parDate,
